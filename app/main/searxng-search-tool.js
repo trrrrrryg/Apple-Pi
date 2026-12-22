@@ -38,6 +38,16 @@ function buildSearchUrl(baseUrl, params) {
   return `${baseUrl}/search?${query.toString()}`;
 }
 
+/**
+ * The model is handed exactly one web search tool, so competing guidelines cannot
+ * push it towards a quota-limited provider: the local SearXNG tool while it is
+ * enabled, and the Tavily tool otherwise.
+ */
+export function chooseWebSearchTools({ webSearchEnabled = true, searxngEnabled = false, tavilyTool, searxngTool }) {
+  if (!webSearchEnabled || !tavilyTool) return [];
+  return searxngEnabled && searxngTool ? [searxngTool] : [tavilyTool];
+}
+
 /** The base URL is resolved on every call so settings changes apply to the next search. */
 export function createSearxngSearchTool(getBaseUrl) {
   return defineTool({
@@ -45,9 +55,9 @@ export function createSearxngSearchTool(getBaseUrl) {
     label: "本地搜索",
     description:
       "Search the live web through the local SearXNG metasearch engine (Bing, 360search, Yandex, bilibili, GitHub, ...). " +
-      "Free and without quota limits; prefer it over web_search for current facts, news and sources. Return cited links in the final answer.",
+      "Free and without quota limits. Use it for current facts, product documentation, news, and sources. Return cited links in the final answer.",
     promptSnippet: "searxng_search - 通过本地 SearXNG 元搜索获取实时网页结果",
-    promptGuidelines: ["需要实时或核实信息时：本地 SearXNG 可用就优先使用 searxng_search；它不可用或报错时改用 web_search。"],
+    promptGuidelines: ["遇到时效性或需要核实的信息时，使用 searxng_search 联网搜索，并在回答中附上来源链接。"],
     executionMode: "parallel",
     parameters: Type.Object({
       query: Type.String({ minLength: 1, maxLength: 500, description: "Search query" }),

@@ -22,7 +22,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { app, safeStorage, shell } from "electron";
 import { createTavilyWebSearchTool } from "./tavily-web-search.js";
-import { createSearxngSearchTool } from "./searxng-search-tool.js";
+import { createSearxngSearchTool, chooseWebSearchTools } from "./searxng-search-tool.js";
 import { createMermaidDiagramTool } from "./mermaid-diagram.js";
 import { IntegrationService, createSkillTools } from "./integration-service.js";
 import { McpRuntime } from "./mcp-runtime.js";
@@ -2034,7 +2034,11 @@ export class AgentService {
     });
     const customTools = sortToolsByName([
       ...(this.purgeService ? [createPurgeTool(this.purgeService)] : []),
-      tavilyTool,
+      ...chooseWebSearchTools({
+        searxngEnabled: await this.isSearxngSearchEnabled(),
+        tavilyTool,
+        searxngTool: this._getCachedSearxngTool(),
+      }),
       ...(mermaidDiagramEnabled ? [mermaidDiagramTool] : []),
       ...planTools,
       ...botTools,
@@ -2455,8 +2459,12 @@ export class AgentService {
     }
 
     const customTools = sortToolsByName([
-      ...(caps.webSearch ? [tavilyTool] : []),
-      ...(caps.webSearch && (await this.isSearxngSearchEnabled()) ? [this._getCachedSearxngTool()] : []),
+      ...chooseWebSearchTools({
+        webSearchEnabled: Boolean(caps.webSearch),
+        searxngEnabled: await this.isSearxngSearchEnabled(),
+        tavilyTool,
+        searxngTool: this._getCachedSearxngTool(),
+      }),
       ...skillTools,
       ...botMcpTools,
     ]);

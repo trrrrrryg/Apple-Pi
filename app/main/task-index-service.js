@@ -220,7 +220,15 @@ export class TaskIndexService {
 
   async load() {
     try {
-      return normalizeTaskIndex(JSON.parse(await fs.readFile(this.filePath, "utf8")));
+      const index = normalizeTaskIndex(JSON.parse(await fs.readFile(this.filePath, "utf8")));
+      if (new Set(index.tasks.map(task => task.id)).size !== index.tasks.length) {
+        // Only damaged indexes pay the cost of checking session availability before first paint.
+        const available = new Set((await listSessionFiles(this.sessionsRoot)).map(normalizedPath));
+        const repaired = repairDuplicateTaskIds(index.tasks, available);
+        index.tasks = repaired.tasks;
+        index.repairedCount = repaired.repairedCount;
+      }
+      return index;
     } catch (error) {
       if (error?.code !== "ENOENT") console.warn("Unable to load task index backup:", error);
       return { tasks: [], projects: [], activeTaskId: null };
@@ -295,6 +303,7 @@ export class TaskIndexService {
       recoveredIndex.tasks.push({
         id: taskId,
         title: summary.title,
+        titleSource: "auto",
         projectId,
         sessionFile: summary.filePath,
         status: "idle",
@@ -306,7 +315,7 @@ export class TaskIndexService {
       recoveredCount += 1;
     }
 
-    return { index: recoveredIndex, recoveredCount, repairedCount: repaired.repairedCount, scannedCount: sessionFiles.length };
+    return { index: recoveredIndex, recoveredCount, repairedCount: (normalizedIndex.repairedCount ?? 0) + repaired.repairedCount, scannedCount: sessionFiles.length };
   }
 
   async _write(normalized) {

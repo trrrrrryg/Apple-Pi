@@ -8,6 +8,7 @@ import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 
 const SETTINGS_FILE = "integrations.json";
+const IMPORT_KINDS = new Set(["all", "mcp", "skill"]);
 
 const MCP_SOURCES = [
   { source: "Claude Code", path: () => path.join(os.homedir(), ".claude.json"), format: "json", key: "mcpServers" },
@@ -36,6 +37,12 @@ const SKILL_ROOTS = [
 
 function stableId(type, value) {
   return `${type}-${crypto.createHash("sha1").update(value).digest("hex").slice(0, 12)}`;
+}
+
+function normalizeImportKind(kind = "all") {
+  const normalized = typeof kind === "string" ? kind : "all";
+  if (!IMPORT_KINDS.has(normalized)) throw new Error("不支持的导入类型");
+  return normalized;
 }
 
 /** Parse JSONC without evaluating configuration text from another application. */
@@ -150,61 +157,70 @@ export class IntegrationService {
     return JSON.parse(safeStorage.decryptString(Buffer.from(value, "base64")));
   }
 
-  async scanCandidates() {
+  async scanCandidates(kind = "all") {
+    const normalizedKind = normalizeImportKind(kind);
     const mcps = [];
     const skills = [];
     const seenMcp = new Set();
     const seenSkill = new Set();
 
-    for (const item of MCP_SOURCES) {
-      const configPath = item.path();
-      if (!configPath || !(await fs.stat(configPath).then(() => true).catch(() => false))) continue;
-      try {
-        const raw = await fs.readFile(configPath, "utf8");
-        const parsed = item.format === "toml" ? TOML.parse(raw) : parseJsonc(raw);
-        const servers = parsed?.[item.key];
-        if (!servers || typeof servers !== "object") continue;
-        for (const [name, config] of Object.entries(servers)) {
-          const mcp = normalizeMcp(name, config, item.source, configPath);
-          if (mcp && !seenMcp.has(mcp.id)) {
-            seenMcp.add(mcp.id);
-            mcps.push(mcp);
+    if (normalizedKind !== "skill") {
+      for (const item of MCP_SOURCES) {
+        const configPath = item.path();
+        if (!configPath || !(await fs.stat(configPath).then(() => true).catch(() => false))) continue;
+        try {
+          const raw = await fs.readFile(configPath, "utf8");
+          const parsed = item.format === "toml" ? TOML.parse(raw) : parseJsonc(raw);
+          const servers = parsed?.[item.key];
+          if (!servers || typeof servers !== "object") continue;
+          for (const [name, config] of Object.entries(servers)) {
+            const mcp = normalizeMcp(name, config, item.source, configPath);
+            if (mcp && !seenMcp.has(mcp.id)) {
+              seenMcp.add(mcp.id);
+              mcps.push(mcp);
+            }
           }
+        } catch (error) {
+          console.warn(`Unable to inspect ${item.source} MCP config:`, error?.message ?? error);
         }
-      } catch (error) {
-        console.warn(`Unable to inspect ${item.source} MCP config:`, error?.message ?? error);
       }
     }
 
-    for (const root of SKILL_ROOTS) {
-      const rootPath = root.path();
-      if (!rootPath) continue;
-      let directories = [];
-      try { directories = await fs.readdir(rootPath, { withFileTypes: true }); } catch { continue; }
-      for (const directory of directories.filter((entry) => entry.isDirectory())) {
-        const skillPath = path.join(rootPath, directory.name, "SKILL.md");
-        try {
-          const contents = await fs.readFile(skillPath, "utf8");
-          const metadata = parseFrontmatter(contents, directory.name);
-          const id = stableId("skill", skillPath.toLowerCase());
-          if (seenSkill.has(id)) continue;
-          seenSkill.add(id);
-          skills.push({ id, name: metadata.name, description: metadata.description, source: root.source, path: skillPath, enabled: true });
-        } catch { /* A directory without SKILL.md is not importable. */ }
+    if (normalizedKind !== "mcp") {
+      for (const root of SKILL_ROOTS) {
+        const rootPath = root.path();
+        if (!rootPath) continue;
+        let directories = [];
+        try { directories = await fs.readdir(rootPath, { withFileTypes: true }); } catch { continue; }
+        for (const directory of directories.filter((entry) => entry.isDirectory())) {
+          const skillPath = path.join(rootPath, directory.name, "SKILL.md");
+          try {
+            const contents = await fs.readFile(skillPath, "utf8");
+            const metadata = parseFrontmatter(contents, directory.name);
+            const id = stableId("skill", skillPath.toLowerCase());
+            if (seenSkill.has(id)) continue;
+            seenSkill.add(id);
+            skills.push({ id, name: metadata.name, description: metadata.description, source: root.source, path: skillPath, enabled: true });
+          } catch { /* A directory without SKILL.md is not importable. */ }
+        }
       }
     }
     return { skills, mcpServers: mcps };
   }
 
-  async getImportPreview(force = false) {
+  async getImportPreview(force = false, kind = "all") {
+    const normalizedKind = normalizeImportKind(kind);
     const settings = await this._readSettings();
-    if (settings.firstImportChecked && !force) return { shouldPrompt: false, skills: [], mcpServers: [] };
-    const candidates = await this.scanCandidates();
-    return { shouldPrompt: candidates.skills.length + candidates.mcpServers.length > 0, ...candidates };
+    if (normalizedKind === "all" && settings.firstImportChecked && !force) {
+      return { kind: normalizedKind, shouldPrompt: false, skills: [], mcpServers: [] };
+    }
+    const candidates = await this.scanCandidates(normalizedKind);
+    return { kind: normalizedKind, shouldPrompt: candidates.skills.length + candidates.mcpServers.length > 0, ...candidates };
   }
 
-  async importCandidates(selectedSources) {
-    const [settings, candidates] = await Promise.all([this._readSettings(), this.scanCandidates()]);
+  async importCandidates(selectedSources, kind = "all") {
+    const normalizedKind = normalizeImportKind(kind);
+    const [settings, candidates] = await Promise.all([this._readSettings(), this.scanCandidates(normalizedKind)]);
     const hasSelection = Array.isArray(selectedSources);
     const sourceSet = new Set(hasSelection ? selectedSources.filter((source) => typeof source === "string") : []);
     if (hasSelection && sourceSet.size === 0) throw new Error("请选择至少一个 Agent 配置");
@@ -247,6 +263,20 @@ export class IntegrationService {
     const entry = collection.find((item) => item.id === id);
     if (!entry) throw new Error("未找到对应的集成配置");
     entry.enabled = Boolean(enabled);
+    await this._writeSettings(settings);
+    return this.getIntegrations();
+  }
+
+  async removeIntegration(kind, id) {
+    if (kind !== "mcp" && kind !== "skill") throw new Error("不支持的集成类型");
+    const settings = await this._readSettings();
+    const collectionKey = kind === "mcp" ? "mcpServers" : "skills";
+    const collection = settings[collectionKey];
+    const entryIndex = collection.findIndex((entry) => entry.id === id);
+    if (entryIndex < 0) throw new Error("未找到对应的集成配置");
+
+    // 只移除苹果 Pi 自己的导入记录，不修改外部 Agent 的配置文件或 Skill 目录。
+    collection.splice(entryIndex, 1);
     await this._writeSettings(settings);
     return this.getIntegrations();
   }

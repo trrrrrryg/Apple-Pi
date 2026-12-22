@@ -1,26 +1,32 @@
 {
   "name": "pi-desktop-agent",
-  "version": "1.4.4",
+  "version": "2.4.1",
   "description": "Pi-based desktop coding agent (Electron + SDK)",
   "main": "main/index.js",
   "scripts": {
     "test": "node --test test/*.test.mjs",
+    "test:desktop": "node scripts/verify-desktop.mjs",
     "start": "electron .",
     "dev": "electron . --inspect=9229",
-    "dist": "electron-builder --win nsis --x64"
+    "dist": "npm run dist:preview",
+    "dist:preview": "electron-builder --config scripts/build-config.cjs --win nsis --x64 --publish never",
+    "dist:stable": "electron-builder --config scripts/build-stable.cjs --win nsis --x64 --publish never"
   },
   "keywords": [],
   "author": "",
   "license": "MIT",
   "type": "module",
   "dependencies": {
-    "@earendil-works/pi-agent-core": "^0.81.1",
-    "@earendil-works/pi-ai": "^0.81.1",
-    "@earendil-works/pi-coding-agent": "^0.81.1",
+    "@earendil-works/pi-agent-core": "^1.10.0",
+    "@earendil-works/pi-ai": "^1.10.0",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
     "@iarna/toml": "^2.2.5",
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "diff": "^8.0.4",
     "electron-updater": "^6.8.9",
-    "mermaid": "11.16.0"
+    "marked": "16.4.2",
+    "mermaid": "11.16.0",
+    "node-html-parser": "7.0.1"
   },
   "devDependencies": {
     "electron": "^43.2.0",
@@ -39,9 +45,22 @@
       "main/**/*",
       "preload/**/*",
       "renderer/**/*",
-      "package.json"
+      "package.json",
+      "!node_modules/mermaid/dist/chunks/{mermaid.core,mermaid.esm}/**/*",
+      "!node_modules/mermaid/dist/{mermaid.core.mjs,mermaid.esm.mjs,mermaid.js,mermaid.min.js}",
+      "!node_modules/**/*.map"
     ],
-    "asar": false,
+    "asar": true,
+    "asarUnpack": [
+      "**/*.node",
+      "renderer/assets/app-icon-rounded.ico"
+    ],
+    "electronLanguages": [
+      "zh-CN",
+      "zh-TW",
+      "en-US",
+      "en-GB"
+    ],
     "win": {
       "target": [
         {
@@ -59,10 +78,6 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "苹果Pi"
-    },
-    "publish": {
-      "provider": "generic",
-      "url": "http://47.93.10.125/apple-pi/updates/"
     }
   }
 }

@@ -1,0 +1,156 @@
+/* Chromium keeps display / top-layer membership until the exit finishes.
+   The hidden state stops interaction immediately, even at 0.2× speed. */
+:root {
+  --popup-speed: 1;
+  --popup-travel: 5px;
+  --popup-scale: .98;
+  --popup-in: calc(150ms * var(--popup-speed));
+  --dialog-in: calc(180ms * var(--popup-speed));
+  --popup-out: calc(105ms * var(--popup-speed));
+  --popup-shadow: 0 12px 32px -8px var(--shadow), 0 2px 6px -2px var(--shadow);
+}
+/* Ambient speed should not make frequently used controls feel unresponsive. */
+:root[data-motion-speed="0.5"] { --popup-speed: 1.25; }
+:root[data-motion-speed="0.2"] { --popup-speed: 1.5; }
+:root[data-motion="subtle"] { --popup-travel: 2px; --popup-scale: 1; }
+:root[data-motion="ultra"] { --popup-travel: 8px; --popup-scale: .965; }
+@media (prefers-reduced-motion: reduce) {
+  :root:root {
+    --popup-travel: 0px;
+    --popup-scale: 1;
+    --popup-in: 1ms;
+    --dialog-in: 1ms;
+    --popup-out: 1ms;
+  }
+}
+:root[data-motion="off"] {
+  --popup-travel: 0px;
+  --popup-scale: 1;
+  --popup-in: 0s;
+  --dialog-in: 0s;
+  --popup-out: 0s;
+}
+
+/* Anchored menus share one interruptible transition. Positioning stays on
+   left/right/top/bottom, so measuring a menu never starts it at full opacity. */
+:is(.conversation-menu-popover, .provider-quota-popover, .workbench-tab-menu,
+    .workbench-help-popover, .composer-menu-popover, .prism-context-popover,
+    .execution-mode-menu, .plan-policy-menu, .team-collab-popover,
+    .project-binding-popover, .project-context-menu, .task-context-menu,
+    .artifact-context-menu, .context-submenu, .autocomplete-dropdown,
+    .collapsed-tasks-popover, .mini-review-panel, .mp-popover, .composer-plus-popover, .effort-quick-popover) {
+  border-radius: 13px;
+  border-color: var(--prism-line);
+  background: var(--prism-surface);
+  box-shadow: var(--popup-shadow);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--text) 24%, transparent) transparent;
+  transform-origin: bottom left;
+  --popup-offset: var(--popup-travel);
+  transition: opacity var(--popup-in) var(--ease-out), transform var(--popup-in) var(--ease-out),
+              display var(--popup-in) allow-discrete;
+
+  &:is(.hidden, [aria-hidden="true"]),
+  .model-picker.hidden &,
+  .ctx-submenu-wrap:not(.submenu-open) > & {
+    display: none;
+    interactivity: inert;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(var(--popup-offset)) scale(var(--popup-scale));
+    transition-duration: var(--popup-out);
+  }
+  @starting-style {
+    opacity: 0;
+    transform: translateY(var(--popup-offset)) scale(var(--popup-scale));
+  }
+}
+:is(.conversation-menu-popover, .provider-quota-popover, .workbench-help-popover,
+    .mini-review-panel, .workbench-tab-menu, .collapsed-tasks-popover) {
+  --popup-offset: calc(-1 * var(--popup-travel));
+  transform-origin: top right;
+}
+:is(.workbench-tab-menu, .collapsed-tasks-popover) { transform-origin: top left; }
+:is(.prism-context-popover, .effort-quick-popover) { transform-origin: bottom right; }
+.effort-quick-popover {
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--prism-surface) 96%, transparent);
+}
+:is(.project-context-menu, .task-context-menu, .artifact-context-menu, .context-submenu) {
+  --popup-offset: 0px;
+  transform-origin: top left;
+}
+.open-left > .context-submenu { transform-origin: top right; }
+.open-up > .context-submenu { transform-origin: bottom left; }
+.open-up.open-left > .context-submenu { transform-origin: bottom right; }
+.composer-top-strip .project-binding-popover { border-radius: 13px; }
+.composer :is(.execution-mode-menu, .plan-policy-menu, .team-collab-popover,
+              .project-binding-popover, .composer-menu-popover, .autocomplete-dropdown) {
+  max-width: min(var(--menu-width, 100vw), 380px);
+  max-height: min(var(--menu-limit, 360px), var(--menu-space, 60dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin-inline: var(--menu-shift, 0px) calc(-1 * var(--menu-shift, 0px));
+}
+.composer-menu-popover { --menu-limit: 300px; }
+:is(.project-binding-popover, .autocomplete-dropdown) { --menu-limit: 260px; }
+.team-collab-popover > * { flex-shrink: 0; }
+.team-collab-popover .team-collab-bot-list { max-height: none; overflow: visible; }
+
+/* Modal backdrops fade separately so the backdrop filter always samples
+   the workspace. The transparent picker backdrop remains unshaded. */
+:is(.settings-overlay, .conversation-tool-overlay, .integration-import-overlay,
+    .provider-model-config-modal, .ui-modal-overlay, .tool-approval-overlay, .model-picker) {
+  transition: display var(--popup-out) allow-discrete;
+  &.hidden { interactivity: inert; pointer-events: none; }
+}
+:is(.settings-backdrop, .conversation-tool-backdrop, .integration-import-backdrop,
+    .provider-model-config-backdrop, .ui-modal-backdrop, .tool-approval-overlay),
+dialog:is(.project-notes, .notes-confirm)::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(3px);
+  transition: opacity var(--popup-in) var(--ease-out),
+              display var(--popup-out) allow-discrete, overlay var(--popup-out) allow-discrete;
+  @starting-style { opacity: 0; }
+}
+.hidden > :is(.settings-backdrop, .conversation-tool-backdrop, .integration-import-backdrop,
+               .provider-model-config-backdrop, .ui-modal-backdrop),
+.tool-approval-overlay.hidden, dialog:is(.project-notes, .notes-confirm):not([open])::backdrop {
+  opacity: 0;
+  transition-duration: var(--popup-out);
+}
+:is(.settings-overlay, .conversation-tool-overlay, .integration-import-overlay,
+    .provider-model-config-modal, .ui-modal-overlay, .tool-approval-overlay) > :is([role="dialog"], [role="alertdialog"]),
+dialog:is(.project-notes, .notes-confirm) {
+  color: var(--text);
+  background: var(--prism-surface);
+  border: 1px solid var(--prism-line);
+  border-radius: 16px;
+  box-shadow: 0 20px 54px -10px var(--shadow), 0 3px 10px -3px var(--shadow);
+  transition: opacity var(--dialog-in) var(--ease-out), transform var(--dialog-in) var(--ease-out),
+              display var(--popup-out) allow-discrete, overlay var(--popup-out) allow-discrete;
+  .hidden > &, &:not([open]):is(dialog) {
+    opacity: 0;
+    transform: translateY(var(--popup-travel)) scale(var(--popup-scale));
+    transition-duration: var(--popup-out);
+    interactivity: inert;
+  }
+  @starting-style {
+    opacity: 0;
+    transform: translateY(var(--popup-travel)) scale(var(--popup-scale));
+  }
+}
+dialog.notes-confirm { position: fixed; margin: auto; }
+.ui-toast {
+  transform: translate(-50%, var(--popup-travel));
+  transition: opacity var(--popup-out) var(--ease-out), transform var(--popup-out) var(--ease-out);
+}
+.ui-toast.visible { transform: translate(-50%, 0); transition-duration: var(--popup-in); }
+
+.effort-quick-popover { transform-origin: bottom right; }
+.composer-plus-popover { max-height: min(65dvh, 390px); overflow-y:auto; }
+:root[data-theme="light"] .effort-quick-popover :is(.eqp-model-link, .eqp-reset-btn, .eqp-unsupported-note) { color:var(--text); }
+:root[data-theme="light"] .effort-quick-popover .eqp-level-title { color:var(--accent); text-shadow:none; }
+:root[data-theme="light"] .effort-quick-popover :is(.eqp-model-link, .eqp-reset-btn):hover,
+:root[data-theme="light"] .eqp-slider { background:color-mix(in srgb,var(--text) 10%,transparent); }
+:root[data-theme="light"] .eqp-slider-dot:not(.is-passed) { background:var(--text-dim); }

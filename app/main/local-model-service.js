@@ -1,3 +1,5 @@
+import { normalizeFetchedModels } from "./model-directory.js";
+
 const LOCAL_RUNTIMES = [
   {
     id: "ollama",
@@ -5,7 +7,6 @@ const LOCAL_RUNTIMES = [
     endpoint: "http://127.0.0.1:11434",
     modelsPath: "/api/tags",
     providerBaseUrl: "http://127.0.0.1:11434",
-    parseModels: (payload) => (payload?.models || []).map((model) => model?.name).filter(Boolean),
   },
   {
     id: "lm-studio",
@@ -13,7 +14,6 @@ const LOCAL_RUNTIMES = [
     endpoint: "http://127.0.0.1:1234",
     modelsPath: "/v1/models",
     providerBaseUrl: "http://127.0.0.1:1234",
-    parseModels: (payload) => (payload?.data || []).map((model) => model?.id).filter(Boolean),
   },
   {
     id: "llama-cpp",
@@ -21,7 +21,6 @@ const LOCAL_RUNTIMES = [
     endpoint: "http://127.0.0.1:8080",
     modelsPath: "/v1/models",
     providerBaseUrl: "http://127.0.0.1:8080",
-    parseModels: (payload) => (payload?.data || []).map((model) => model?.id).filter(Boolean),
   },
 ];
 
@@ -31,11 +30,13 @@ async function probeRuntime(runtime) {
   try {
     const response = await fetch(`${runtime.endpoint}${runtime.modelsPath}`, {
       headers: { Accept: "application/json" },
+      redirect: "error",
       signal: controller.signal,
     });
     if (!response.ok) return { ...runtime, available: false, models: [], detail: `HTTP ${response.status}` };
     const payload = await response.json();
-    return { ...runtime, available: true, models: runtime.parseModels(payload), detail: null };
+    const modelDetails = normalizeFetchedModels(payload, "openai-completions", null, true);
+    return { ...runtime, available: true, models: modelDetails.map((m) => m.id), modelDetails, detail: null };
   } catch {
     return { ...runtime, available: false, models: [], detail: "未检测到本地服务" };
   } finally {

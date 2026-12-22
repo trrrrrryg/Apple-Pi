@@ -6,14 +6,32 @@
         content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https: http:; frame-src https: http:;" />
   <title>苹果Pi</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="message-queue.css" />
+  <link rel="stylesheet" href="prism-effects.css" />
+  <link rel="stylesheet" href="./task-controls.css" />
+  <link rel="stylesheet" href="./workspace-extras.css" />
+  <link rel="stylesheet" href="./reply-prose.css" />
+  <link rel="stylesheet" href="./model-settings.css" />
+  <link rel="stylesheet" href="./task-notifications.css" />
+  <link rel="stylesheet" href="./provider-model-dialog.css" />
+  <link rel="stylesheet" href="./model-picker.css" />
+  <link rel="stylesheet" href="./popups.css" />
+  <link rel="stylesheet" href="./token-activity.css" />
+  <link rel="stylesheet" href="./turn-review.css" />
+  <link rel="stylesheet" href="./theme-studio.css" />
+  <link rel="stylesheet" href="./purge.css" />
 </head>
 <body>
+  <img id="theme-wallpaper" alt="" hidden />
   <header id="app-titlebar" aria-label="窗口控制区">
+    <div class="titlebar-logo" title="苹果Pi">
+      <img class="titlebar-logo-mark" data-theme-icon="brand" src="assets/logo-light.svg" alt="苹果Pi" />
+    </div>
     <nav class="titlebar-menu" aria-label="应用菜单">
-      <button class="titlebar-menu-button" type="button" data-window-menu="file">File</button>
-      <button class="titlebar-menu-button" type="button" data-window-menu="edit">Edit</button>
-      <button class="titlebar-menu-button" type="button" data-window-menu="view">View</button>
-      <button class="titlebar-menu-button" type="button" data-window-menu="window">Window</button>
+      <button class="titlebar-menu-button" type="button" data-window-menu="file">文件</button>
+      <button class="titlebar-menu-button" type="button" data-window-menu="edit">编辑</button>
+      <button class="titlebar-menu-button" type="button" data-window-menu="view">视图</button>
+      <button class="titlebar-menu-button" type="button" data-window-menu="window">窗口</button>
     </nav>
     <div class="titlebar-drag-region"></div>
     <div class="window-controls">
@@ -33,84 +51,113 @@
     <!-- ══════════ 左侧：深色导航栏 ══════════ -->
     <aside id="sidenav">
       <div class="sidenav-top">
-        <div class="sidenav-logo" title="苹果Pi">
-          <img class="logo-mark" data-theme-icon="brand" src="assets/logo-white.png" alt="苹果Pi" />
-        </div>
-        <div class="sidenav-brand label">
-          <div class="brand-name">苹果Pi</div>
-          <div class="brand-sub">好吃，爱吃</div>
-        </div>
+        <button id="btn-new-task" class="new-task-btn">
+          <span class="plus" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg></span>
+          <span class="label">新建任务</span>
+        </button>
         <button id="btn-toggle-sidenav" class="sidenav-toggle" title="收起侧边栏" aria-label="收起侧边栏">
-          <span class="toggle-icon">≪</span>
+          <span class="toggle-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><rect x="2.75" y="3.5" width="14.5" height="13" rx="2.4" stroke="currentColor" stroke-width="1.6"/><path d="M7.5 3.75v12.5" stroke="currentColor" stroke-width="1.6"/><path d="M13 8l-2 2 2 2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
       </div>
 
-      <button id="btn-new-task" class="new-task-btn">
-        <span class="plus">＋</span> <span class="label">新建任务</span>
-      </button>
+      <div class="sidenav-quick-nav" aria-label="工作区入口">
+        <button class="sidenav-nav-btn" id="menu-bot" type="button" data-workspace-view="bot" title="Bot" aria-pressed="false">
+          <svg class="menu-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3v2.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+            <rect x="3.5" y="5.5" width="13" height="10.5" rx="3" stroke="currentColor" stroke-width="1.65"/>
+            <circle cx="7.5" cy="10.5" r="1.1" fill="currentColor"/>
+            <circle cx="12.5" cy="10.5" r="1.1" fill="currentColor"/>
+            <path d="M7.5 13.5h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <span class="label">Bot</span>
+        </button>
+        <button class="sidenav-nav-btn" id="menu-plugins" type="button" data-workspace-view="plugins" title="插件" aria-pressed="false">
+          <svg class="menu-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="3" y="3" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.65"/>
+            <rect x="11.5" y="3" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.65"/>
+            <rect x="3" y="11.5" width="5.5" height="5.5" rx="1.2" stroke="currentColor" stroke-width="1.65"/>
+            <path d="M14.25 11.75v5M11.75 14.25h5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+          </svg>
+          <span class="label">插件</span>
+        </button>
+        <button class="sidenav-nav-btn" id="menu-purge" type="button" data-workspace-view="purge" title="Purge" aria-pressed="false">
+          <svg class="menu-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 5.5 10 2l7 3.5v5c0 3.5-4.5 6.4-7 7.5-2.5-1.1-7-4-7-7.5z"/>
+            <path d="M6.5 9 8 10m5.5-1L12 10M9 13h2"/>
+          </svg>
+          <span class="label">Purge</span>
+        </button>
+      </div>
 
       <nav class="sidenav-menu">
         <button class="menu-item active" id="menu-tasks" data-view="tasks">
-          <img class="menu-icon asset-icon" data-theme-icon="task" src="assets/icons/task-list.png" alt="" />
+          <span class="menu-icon ui-svg-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M7.5 5.5h9M7.5 10h9M7.5 14.5h6.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/><circle cx="4" cy="5.5" r="1" fill="currentColor"/><circle cx="4" cy="10" r="1" fill="currentColor"/><circle cx="4" cy="14.5" r="1" fill="currentColor"/></svg></span>
           <span class="label">任务</span>
-          <span class="menu-caret label" id="tasks-caret">▾</span>
+          <span class="menu-caret label" id="tasks-caret" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M4.5 6.25 8 9.75l3.5-3.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         </button>
         <!-- 任务列表面板（点击"任务"展开） -->
         <div id="tasks-panel" class="tasks-panel">
           <div class="tp-section">
-            <div class="tp-title">项目</div>
+            <div class="tp-title tp-title-row">
+              <span>项目</span>
+              <button type="button" class="tp-title-add" id="btn-add-project-task" title="新建项目对话" aria-label="新建项目对话">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg>
+              </button>
+            </div>
             <div id="project-list" class="tp-list"></div>
           </div>
           <div class="tp-section">
-            <div class="tp-title">非项目对话</div>
+            <div class="tp-title tp-title-row">
+              <span>非项目对话</span>
+              <button type="button" class="tp-title-add" id="btn-add-unprojected-task" title="新建非项目对话" aria-label="新建非项目对话">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg>
+              </button>
+            </div>
             <div id="unprojected-task-list" class="tp-list"></div>
           </div>
         </div>
       </nav>
 
       <div class="sidenav-footer">
-        <button class="footer-item"><span class="menu-icon">?</span><span class="label">帮助</span></button>
-
-        <!-- 苹果Pi 菜单：归档、环境与设置 -->
-        <div id="account-wrap">
-          <button id="account-chip" class="team-chip" title="苹果Pi">
-            <span class="team-name">苹果Pi</span>
-            <span class="team-caret">▾</span>
-          </button>
-
-          <!-- 气泡菜单 -->
-          <div id="account-popover" class="account-popover" aria-hidden="true">
-            <div class="ap-items">
-              <button class="ap-item" style="--i:0"><span class="label">归档</span></button>
-              <button class="ap-item" style="--i:1" data-action="open-environment"><span class="label">环境</span></button>
-              <button class="ap-item" style="--i:2" data-action="open-settings"><span class="label">设置</span></button>
-            </div>
-            <!-- 与入口的连接尖角（脱离阶段收起） -->
-            <div class="ap-tail"></div>
-          </div>
-        </div>
+        <button id="btn-open-settings" class="footer-item" type="button" data-action="open-settings" title="设置" aria-label="设置" aria-haspopup="dialog" aria-controls="settings-overlay" aria-expanded="false">
+          <svg class="menu-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="10" r="2.4" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M10 3.2v1.5M10 15.3v1.5M3.2 10h1.5M15.3 10h1.5M5.2 5.2l1.1 1.1M13.7 13.7l1.1 1.1M14.8 5.2l-1.1 1.1M6.3 13.7l-1.1 1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="10" cy="10" r="5.3" stroke="currentColor" stroke-width="1.55"/>
+          </svg>
+          <span class="label">设置</span>
+        </button>
+        <button id="update-banner" class="update-indicator hidden" type="button" aria-label="查看新版本"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 3v9m-3-3 3 3 3-3M4 14v2h12v-2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>新版本</span></button>
       </div>
     </aside>
 
     <!-- ══════════ 右侧：一体式对话窗口 ══════════ -->
+    <div id="sidenav-resizer" role="separator" aria-orientation="vertical" aria-controls="sidenav workspace" aria-label="调整侧栏宽度" title="拖动调整侧栏宽度，双击恢复默认" tabindex="0"></div>
     <main id="workspace">
+      <div class="horizon-aura-host" aria-hidden="true"><canvas id="horizon-aura"></canvas></div>
+      <div class="prism-ripple-host" aria-hidden="true"><canvas id="ripple-field"></canvas></div>
 
       <!-- 独立工作区工具栏：不覆盖对话内容，也不与右侧工作台重叠。 -->
       <header class="workspace-top-actions" aria-label="对话工具栏">
-        <button id="current-model-btn" class="model-badge" title="点击切换模型">
-          <span id="current-model-name">—</span><span class="model-drop-icon">▾</span>
-        </button>
-        <div id="thinking-level-wrap" class="thinking-level-wrap">
-          <button id="thinking-level-btn" class="model-badge thinking-level-btn" type="button" title="切换推理强度" aria-haspopup="menu" aria-expanded="false">
-            <span>推理</span><span id="current-thinking-level">关闭</span><span class="model-drop-icon">▾</span>
-          </button>
-          <div id="thinking-level-menu" class="thinking-level-menu" role="menu" aria-hidden="true"></div>
+        <div class="workspace-crumb">
+          <span id="active-task-title" class="workspace-task-title">新对话</span>
         </div>
-        <button id="btn-theme-toggle" class="top-icon-btn theme-toggle-btn" type="button" title="切换到深色模式" aria-label="切换到深色模式">
-          <img id="theme-toggle-icon" src="assets/icons/sun.png" alt="" />
-        </button>
+        <div class="workspace-toolbar-right">
+          <button id="btn-task-approval" class="top-icon-btn task-approval-chip" type="button" aria-haspopup="dialog" aria-controls="tool-approval-overlay" hidden>待确认</button>
+          <div id="provider-quota" class="provider-quota hidden">
+            <button id="btn-provider-quota" class="provider-quota-badge" type="button" aria-expanded="false" aria-controls="provider-quota-popover">
+              <span class="quota-dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span id="provider-quota-summary"></span>
+            </button>
+            <section id="provider-quota-popover" class="provider-quota-popover hidden" aria-labelledby="provider-quota-title" aria-hidden="true">
+              <header><h4 id="provider-quota-title"></h4><p id="provider-quota-plan"></p></header>
+              <div id="provider-quota-limits" class="provider-quota-limits"></div>
+            </section>
+          </div>
         <div id="conversation-menu-wrap" class="conversation-menu-wrap">
-          <button id="btn-conversation-menu" class="top-icon-btn conversation-menu-btn" type="button" title="菜单" aria-label="菜单" aria-haspopup="menu" aria-expanded="false">≡</button>
+          <button id="btn-conversation-menu" class="top-icon-btn conversation-menu-btn" type="button" title="菜单" aria-label="菜单" aria-haspopup="menu" aria-expanded="false">
+            <svg class="ui-btn-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="4.8" cy="10" r="1.3" fill="currentColor"/><circle cx="10" cy="10" r="1.3" fill="currentColor"/><circle cx="15.2" cy="10" r="1.3" fill="currentColor"/></svg>
+          </button>
           <div id="conversation-menu-popover" class="conversation-menu-popover" role="menu" aria-hidden="true">
             <button type="button" role="menuitem" data-action="conversation-new">新建对话</button>
             <button type="button" role="menuitem" data-action="conversation-search">搜索当前对话</button>
@@ -122,116 +169,401 @@
             <button type="button" role="menuitem" data-action="conversation-copy">复制对话</button>
             <button type="button" role="menuitem" data-action="conversation-archive">归档当前对话</button>
             <button type="button" role="menuitem" data-action="conversation-info">会话信息</button>
-            <div class="conversation-menu-divider" role="separator"></div>
-            <button type="button" role="menuitem" data-action="open-menu-settings">菜单设置</button>
           </div>
         </div>
-        <button id="btn-change-review" class="top-icon-btn change-review-btn" type="button" title="改动审查" aria-label="改动审查"><span class="review-layout-icon" aria-hidden="true"></span></button>
+        <button id="btn-mini-review" class="top-icon-btn mini-review-trigger" type="button" title="缩略审查面板" aria-label="缩略审查面板" aria-controls="mini-review-panel" aria-expanded="false" aria-pressed="false">
+          <svg class="ui-btn-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <rect x="3" y="3.5" width="14" height="13" rx="2.5" stroke="currentColor" stroke-width="1.55"/>
+            <path d="M6.2 7.2h7.6M6.2 10h5.2M6.2 12.8h6.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/>
+          </svg>
+          <span id="mini-review-badge" class="mini-review-badge" hidden></span>
+        </button>
+        <button id="btn-change-review" class="top-icon-btn change-review-btn" type="button" title="改动审查" aria-label="改动审查">
+          <svg class="ui-btn-svg" viewBox="0 0 20 20" fill="none" aria-hidden="true"><rect x="2.75" y="3.5" width="14.5" height="13" rx="2.4" stroke="currentColor" stroke-width="1.6"/><path d="M12.25 3.75v12.5" stroke="currentColor" stroke-width="1.6"/><path d="M14.2 7.2h1.2M14.2 10h1.2M14.2 12.8h1.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
+        </button>
+        </div>
       </header>
 
+      <!-- 右上角自适应缩略审查面板（宽窗常驻居中避让 / 窄窗浮层点击外部收回） -->
+      <aside id="mini-review-panel" class="mini-review-panel" data-mode="docked" aria-label="缩略审查面板" aria-hidden="true">
+        <div class="mr-section" data-mr-section="outputs">
+          <div class="mr-sec-head">
+            <span class="mr-sec-title">输出内容</span>
+            <button type="button" class="mr-add-btn" id="btn-mr-add-output" title="创建输出内容" aria-label="创建输出内容">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div id="mr-outputs-body" class="mr-sec-body"></div>
+        </div>
+
+        <div class="mr-divider" role="separator"></div>
+
+        <div class="mr-section" data-mr-section="subagents">
+          <div class="mr-sec-head">
+            <span class="mr-sec-title">子智能体</span>
+            <span id="mr-subagents-live-dot" class="mr-live-dot" hidden title="有子智能体正在执行"></span>
+          </div>
+          <div id="mr-subagents-body" class="mr-sec-body"></div>
+        </div>
+
+        <div class="mr-divider" role="separator"></div>
+
+        <div class="mr-section" data-mr-section="sources">
+          <div class="mr-sec-head">
+            <span class="mr-sec-title">来源</span>
+            <button type="button" class="mr-add-btn" id="btn-mr-add-source" title="添加参考来源" aria-label="添加参考来源">
+              <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg>
+            </button>
+          </div>
+          <div id="mr-sources-body" class="mr-sec-body"></div>
+          <button type="button" class="mr-view-all-btn" id="btn-mr-view-all">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="4.2" cy="11.8" r="1.6" stroke="currentColor" stroke-width="1.35"/>
+              <circle cx="11.8" cy="4.2" r="1.6" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M5.6 10.4c1.2-1.2 1.2-3.6 2.4-4.8.7-.7 1.5-.9 2.2-1" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/>
+            </svg>
+            <span>查看全部</span>
+          </button>
+        </div>
+
+        <div id="mr-plan-collapse" class="mr-plan-collapse" aria-hidden="true">
+          <div class="mr-plan-collapse-inner">
+            <div id="mr-plan-divider" class="mr-divider" role="separator"></div>
+            <div id="mr-plan-section" class="mr-section mr-plan-section" data-mr-section="plan">
+              <button type="button" id="btn-mr-plan-toggle" class="mr-sec-head mr-plan-head-btn" aria-expanded="true">
+                <span class="mr-sec-title mr-plan-title-wrap">
+                  <span>当前计划</span>
+                  <span id="mr-plan-count" class="mr-plan-count"></span>
+                </span>
+                <span class="mr-plan-head-right">
+                  <span id="mr-plan-status" class="mr-plan-status"></span>
+                  <svg class="mr-plan-chevron" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </span>
+              </button>
+              <div id="mr-plan-list-wrap" class="mr-plan-list-collapse">
+                <div id="mr-plan-body" class="mr-sec-body mr-plan-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+
       <!-- Update notification is outside the message container so history restoration cannot remove it. -->
-      <div id="update-banner" class="update-banner hidden" aria-hidden="true" role="status">
-        <span class="update-banner-icon" aria-hidden="true">⤓</span>
-        <span id="update-banner-text">发现新版本</span>
-        <span class="update-banner-spacer"></span>
-        <progress id="update-progress-bar" class="update-progress-bar hidden" value="0" max="100" aria-label="下载进度"></progress>
-        <span id="update-progress-text" class="update-progress-text hidden">0%</span>
-        <button id="btn-update-download" class="update-banner-btn" type="button">下载更新</button>
-        <button id="btn-update-dismiss" class="update-banner-dismiss" type="button" aria-label="关闭">×</button>
-      </div>
+
+
+      <!-- Bot 工作台（Grok Bot 风格：左侧所有 Bot 列表 + 右侧直接对话 + 配置弹窗） -->
+      <section id="workspace-bot-view" class="workspace-subview bot-studio-subview hidden" aria-label="Bot 对话工作台">
+        <div class="bot-studio-layout">
+          <aside class="bot-rail" aria-label="所有 Bot 列表">
+            <header class="bot-rail-head">
+              <div class="bot-rail-title-wrap">
+                <h3>我的助手</h3>
+                <span class="bot-rail-count" id="bot-count-mine">0</span>
+              </div>
+              <div class="bot-rail-head-actions">
+                <button type="button" class="bot-rail-icon-btn" id="btn-bot-create" title="新建 Bot" aria-label="新建 Bot">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 3.2v9.6M3.2 8h9.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+                </button>
+                <button type="button" class="bot-rail-icon-btn" id="btn-bot-open-market" title="LobeChat 开源市场" aria-label="打开 LobeChat 开源市场">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.45"/><path d="m10.3 5.7-1.45 3.15-3.15 1.45 1.45-3.15 3.15-1.45Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+                </button>
+                <button type="button" class="bot-rail-icon-btn" id="btn-bot-import" title="导入 LobeChat JSON" aria-label="导入 LobeChat JSON">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.5v7.2M5.2 6.9 8 9.7l2.8-2.8M3 11.5v1.3A1.2 1.2 0 0 0 4.2 14h7.6a1.2 1.2 0 0 0 1.2-1.2v-1.3" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+            </header>
+            <div class="bot-rail-search">
+              <svg class="bot-search-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.7 10.7 13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <input id="bot-rail-search-input" class="bot-search-input" type="search" placeholder="搜索 Bot..." autocomplete="off" />
+            </div>
+            <div id="bot-rail-list" class="bot-rail-list" role="listbox" aria-label="选择 Bot"></div>
+            <footer class="bot-rail-foot">
+              <button type="button" class="bot-market-launch-btn" id="btn-bot-market-footer">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.6" stroke="currentColor" stroke-width="1.45"/><path d="m10.3 5.7-1.45 3.15-3.15 1.45 1.45-3.15 3.15-1.45Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/></svg>
+                <span>浏览 LobeChat 开源市场</span>
+                <span class="bot-rail-count" id="bot-count-market">0</span>
+              </button>
+            </footer>
+          </aside>
+
+          <div class="bot-chat-pane">
+            <header class="bot-chat-head">
+              <div class="bot-chat-identity">
+                <span class="bot-chat-avatar" id="bot-chat-avatar" aria-hidden="true">🛡️</span>
+                <div class="bot-chat-identity-copy">
+                  <div class="bot-chat-title-row">
+                    <h2 id="bot-chat-name">代码审查官</h2>
+                    <span class="bot-source-pill" id="bot-chat-source">自定义</span>
+                    <span class="bot-global-badge" id="bot-chat-global-badge" title="已开启所有任务可用：项目主模型会自动按需调用此 Bot">所有任务可用</span>
+                  </div>
+                  <p id="bot-chat-desc">按正确性、安全性、性能与架构四个维度审阅改动。</p>
+                </div>
+              </div>
+              <div class="bot-chat-head-actions">
+                <button type="button" class="bot-rail-icon-btn bot-config-trigger" id="btn-bot-config" title="配置模型与功能" aria-label="配置模型与功能" aria-haspopup="dialog" aria-controls="bot-editor-overlay">
+                  <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+                    <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/>
+                    <circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+                  </svg>
+                </button>
+                <button type="button" class="bot-rail-icon-btn" id="btn-bot-clear-chat" title="清空当前 Bot 对话" aria-label="清空当前 Bot 对话">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.4A.9.9 0 0 1 7.1 2.5h1.8a.9.9 0 0 1 .9.9v1.2M4.5 4.6l.6 8a1.2 1.2 0 0 0 1.2 1.1h3.4a1.2 1.2 0 0 0 1.2-1.1l.6-8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <button type="button" class="subview-back-btn" data-return-chat>返回对话</button>
+              </div>
+            </header>
+
+            <div id="bot-chat-messages" class="bot-chat-messages" aria-live="polite"></div>
+
+            <footer class="bot-composer">
+              <div class="bot-composer-inner">
+                <div class="bot-composer-box" data-prism-rim>
+                  <textarea id="bot-chat-input" class="bot-chat-input" rows="1" placeholder="向 Bot 发送消息…（Enter 发送 / Shift+Enter 换行）"></textarea>
+                  <div class="bot-composer-bar">
+                    <div class="bot-composer-left">
+                      <span id="bot-composer-model-label">跟随当前模型</span>
+                      <span class="effort-badge" id="bot-composer-effort-label" hidden></span>
+                    </div>
+                    <button type="button" id="btn-bot-send" class="send-btn" disabled title="发送" aria-label="发送"></button>
+                  </div>
+                </div>
+              </div>
+            </footer>
+          </div>
+        </div>
+      </section>
+
+      <!-- 插件子视图（MCP / Skill 聚合） -->
+      <section id="workspace-plugins-view" class="workspace-subview hidden" aria-label="插件管理">
+        <div class="workspace-subview-inner">
+          <header class="workspace-subview-head">
+            <div>
+              <h2>插件</h2>
+              <p>发现和管理插件，以及已接入的 MCP 服务器和 Skill 技能扩展。</p>
+            </div>
+            <div class="workspace-subview-actions">
+              <button type="button" class="subview-secondary-btn" id="btn-plugins-open-settings">在设置中管理</button>
+              <button type="button" class="subview-back-btn" data-return-chat>返回对话</button>
+            </div>
+          </header>
+          <div id="workspace-plugins-body" class="subview-sections"></div>
+        </div>
+      </section>
+
+      <section id="workspace-purge-view" class="workspace-subview hidden" aria-label="Purge 工作区">
+        <div class="workspace-subview-inner"><header class="workspace-subview-head"><div><h2>Purge</h2><p>连接本机人设服务，为苹果 Pi 添加补充人设。</p></div><div class="workspace-subview-actions"><button type="button" class="subview-back-btn" data-return-chat>返回对话</button></div></header><div id="purge-body" aria-live="polite"></div></div>
+      </section>
 
       <!-- 对话区 -->
       <section id="chat" class="chat" aria-live="polite">
         <div id="chat-loading-bar" class="chat-loading-bar hidden"></div>
         <div class="chat-placeholder" id="chat-placeholder">
-          <img class="placeholder-logo" data-theme-icon="brand" src="assets/logo-white.png" alt="苹果Pi" />
+          <img class="placeholder-logo" data-theme-icon="brand" src="assets/logo-light.svg" alt="苹果Pi" />
           <h2 class="placeholder-title">准备好开始了吗？</h2>
-          <p>描述你的任务，按发送与 Agent 开始对话。</p>
+          <p>描述你的任务，按发送与苹果Pi开始协作。</p>
+          <div class="prism-suggestions" aria-label="任务示例">
+            <button type="button" data-task-draft="梳理这个项目的目录结构和主要模块。">梳理项目结构</button>
+            <button type="button" data-task-draft="分析当前项目的测试覆盖，并给出可执行的验证计划。">分析测试覆盖</button>
+            <button type="button" data-task-draft="查看当前 Git 改动并总结需要审查的地方。">总结 Git 改动</button>
+          </div>
         </div>
       </section>
 
       <!-- 底部输入区 -->
       <footer class="composer">
         <div class="composer-inner">
-          <div class="composer-control-row">
-          <div id="project-binding-wrap" class="project-binding-wrap">
-            <button id="btn-project-binding" class="project-binding-btn" type="button" title="选择项目文件夹">
-              <img class="project-binding-icon" data-theme-icon="folder" src="assets/icons/folder.png" alt="" />
-              <span id="project-binding-label">选择项目文件夹</span>
-              <span id="project-binding-caret" class="project-binding-caret">▾</span>
-            </button>
-            <div id="project-binding-popover" class="project-binding-popover" aria-hidden="true">
-              <button type="button" data-project-action="unbind">取消绑定</button>
-              <button type="button" data-project-action="reselect">重新选择文件夹</button>
+          <div id="task-queue" hidden>
+            <span role="status" aria-atomic="true"></span>
+            <button type="button" id="cancel-queue">取消排队</button>
+          </div>
+          <div class="composer-top-strip">
+            <div class="composer-top-left">
+              <div id="project-binding-wrap" class="project-binding-wrap">
+                <button id="btn-project-binding" class="project-binding-btn" type="button" title="当前会话：非项目对话" aria-haspopup="menu" aria-expanded="false">
+                  <span id="project-binding-icon" class="project-binding-icon ui-svg-icon" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M4 5.2A2.2 2.2 0 0 1 6.2 3h7.6A2.2 2.2 0 0 1 16 5.2v6.6a2.2 2.2 0 0 1-2.2 2.2H8.6L5 16.8V14h-.2A2.2 2.2 0 0 1 4 11.8V5.2Z" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/></svg></span>
+                  <span id="project-binding-label">非项目对话</span>
+                  <span id="project-binding-caret" class="project-binding-caret ui-caret-icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M4.5 9.75 8 6.25l3.5 3.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                </button>
+                <div id="project-binding-popover" class="project-binding-popover" aria-hidden="true"></div>
+              </div>
             </div>
           </div>
-          <div class="execution-context-row">
-            <div id="execution-mode-wrap" class="execution-mode-wrap">
-              <button id="btn-execution-mode" class="execution-mode-btn" type="button" aria-haspopup="menu" aria-expanded="false">
-                <span class="execution-mode-icon" aria-hidden="true">◇</span><span id="execution-mode-label">每次确认</span><span class="model-drop-icon">▾</span>
+          <div id="composer-sheets">
+          <div id="message-queue" hidden></div>
+          <div id="plan-list-wrap" class="plan-list-wrap hidden">
+            <div class="plan-card">
+              <button id="btn-plan-list" class="plan-sheet-handle" type="button" aria-controls="plan-list-popover" aria-expanded="false">
+                <span class="composer-plan-icon ui-svg-icon" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M3.2 5.4l1.2 1.2 2.2-2.2M8.4 5.5h6.4M8.4 9.5h6.4M8.4 13.5h4.8" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4.8" cy="9.5" r=".95" fill="currentColor"/><circle cx="4.8" cy="13.5" r=".95" fill="currentColor"/></svg></span>
+                <span class="plan-list-text">当前计划</span>
+                <span id="plan-list-count" class="plan-list-count"></span>
+                <span id="plan-current-step" class="plan-current-step" hidden>
+                  <span class="plan-current-dot" aria-hidden="true"></span>
+                  <span id="plan-current-step-text"></span>
+                </span>
+                <span id="plan-list-status" class="plan-list-status"></span>
+                <svg class="plan-chevron" width="15" height="15" viewBox="0 0 16 16" aria-hidden="true">
+                  <path d="m4 10 4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
               </button>
-              <div id="execution-mode-menu" class="execution-mode-menu" role="menu" aria-hidden="true">
-                <button type="button" data-execution-mode="read-only"><strong>只读</strong><small>只允许读取与搜索</small></button>
-                <button type="button" data-execution-mode="ask"><strong>每次确认</strong><small>危险操作逐项确认</small></button>
-                <button type="button" data-execution-mode="auto"><strong>自动执行</strong><small>危险操作无需逐项确认</small></button>
-              </div>
-            </div>
-            <div id="plan-policy-wrap" class="plan-policy-wrap">
-              <button id="btn-plan-policy" class="plan-policy-btn" type="button" aria-haspopup="menu" aria-expanded="false" title="计划策略与执行权限相互独立">
-                <span class="plan-policy-icon" aria-hidden="true">▤</span><span id="plan-policy-label">智能规划</span><span class="model-drop-icon">▾</span>
-              </button>
-              <div id="plan-policy-menu" class="plan-policy-menu" role="menu" aria-hidden="true">
-                <button type="button" data-plan-policy="explicit"><strong>仅明确规划</strong><small>仅在你要求计划时创建</small></button>
-                <button type="button" data-plan-policy="smart"><strong>智能规划</strong><small>复杂任务或明确要求时创建</small></button>
-                <button type="button" data-plan-policy="always"><strong>总是规划</strong><small>每个执行任务都先建立计划</small></button>
-              </div>
-            </div>
-            <div id="context-compression" class="context-compression" title="自动上下文压缩">
-              <span class="context-label">上下文</span>
-              <span class="context-track"><span id="context-progress" class="context-progress"></span></span>
-              <span id="context-summary" class="context-summary">等待首轮回复</span>
-            </div>
-            <div id="plan-list-wrap" class="plan-list-wrap hidden">
-              <button id="btn-plan-list" class="plan-list-btn" type="button" aria-haspopup="dialog" aria-expanded="false">
-                <span>计划列表</span><span id="plan-list-count" class="plan-list-count"></span>
-              </button>
-              <section id="plan-list-popover" class="plan-list-popover" role="dialog" aria-label="当前任务计划" aria-hidden="true">
-                <div class="plan-list-title"><span>当前计划</span><span id="plan-list-status" class="plan-list-status"></span></div>
-                <div id="plan-list-items" class="plan-list-items"></div>
+              <section id="plan-list-popover" aria-label="当前任务计划" aria-hidden="true" inert>
+                <div id="plan-list-items" class="plan-list-items" tabindex="0"></div>
               </section>
             </div>
           </div>
           </div>
-          <div class="composer-box">
+          <div class="composer-box composer-gpt" data-prism-rim>
             <div id="attachment-list" class="attachment-list" aria-live="polite"></div>
             <div id="tag-bar" class="tag-bar hidden" aria-live="polite"></div>
             <div class="input-wrap">
-              <textarea id="input" rows="1" placeholder="给 Agent 发送消息…（Enter 发送 / Shift+Enter 换行）"></textarea>
+              <textarea id="input" rows="1" placeholder="给 苹果Pi 发送消息…（Enter 发送 / Shift+Enter 换行）"></textarea>
               <div id="autocomplete-dropdown" class="autocomplete-dropdown hidden" role="listbox" aria-hidden="true"></div>
             </div>
             <div class="composer-bar">
               <div class="composer-tools">
-                <button id="btn-attachment" class="attachment-btn" type="button" title="添加附件" aria-label="添加附件"><img class="attachment-icon" data-theme-icon="attachment" src="assets/icons/attachment.png" alt="" /></button>
-                <div id="mcp-menu-wrap" class="composer-menu-wrap">
-                  <button id="btn-mcp-menu" class="attachment-btn" type="button" title="MCP 服务器" aria-label="MCP 服务器">⌘</button>
-                  <div id="mcp-menu-popover" class="composer-menu-popover" aria-hidden="true">
-                    <div class="composer-menu-title composer-menu-title-row"><span>MCP 服务器</span><button id="btn-refresh-mcp-health" class="composer-menu-refresh" type="button" title="刷新 MCP 健康状态" aria-label="刷新 MCP 健康状态">↻</button></div>
-                    <div id="mcp-menu-list" class="composer-menu-list"></div>
+                <!-- 左下角：极简 ＋ 聚合菜单（附件 / MCP / Skill / 计划策略 / 团队协作） -->
+                <div id="composer-plus-wrap" class="composer-plus-wrap">
+                  <button id="btn-composer-plus" class="composer-ghost-icon-btn" type="button" title="添加附件、扩展与协作设置" aria-label="更多操作" aria-haspopup="menu" aria-expanded="false">
+                    <svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+                  </button>
+                  <div id="composer-plus-popover" class="composer-plus-popover" role="menu" aria-hidden="true">
+                    <button id="btn-attachment" class="plus-menu-item" type="button" role="menuitem" title="添加附件或图片（也可直接粘贴或拖入）">
+                      <span class="plus-menu-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M15.4 9.4 9.3 15.5a3.7 3.7 0 0 1-5.2-5.2l6.5-6.5a2.4 2.4 0 0 1 3.4 3.4l-6.3 6.3a1.1 1.1 0 0 1-1.6-1.6l5.4-5.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                      <span class="plus-menu-label">添加文件或图片</span>
+                      <span class="plus-menu-meta">可粘贴</span>
+                    </button>
+                    <button id="btn-worktree" class="plus-menu-item" type="button" role="menuitem">
+                      <span class="plus-menu-ico" aria-hidden="true">⑂</span>
+                      <span class="plus-menu-label">新建独立工作区</span>
+                      <span class="plus-menu-meta">Git</span>
+                    </button>
+                    <button id="btn-mcp-menu" class="plus-menu-item" type="button" role="menuitem" title="MCP 服务器">
+                      <span class="plus-menu-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M7.5 3.25v3.5M12.5 3.25v3.5M5.5 6.75h9v2.3a4.5 4.5 0 0 1-4.5 4.5v0a4.5 4.5 0 0 1-4.5-4.5v-2.3ZM10 13.55v3.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+                      <span class="plus-menu-label">MCP 服务器</span>
+                      <span class="plus-menu-arrow" aria-hidden="true">›</span>
+                    </button>
+                    <button id="btn-skill-menu" class="plus-menu-item skill-menu-btn" type="button" role="menuitem" title="Skill 技能">
+                      <span class="plus-menu-ico" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M9.2 3.2 10.9 7.8 15.5 9.5 10.9 11.2 9.2 15.8 7.5 11.2 2.9 9.5 7.5 7.8 9.2 3.2Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M15.6 3.5v2.6M14.3 4.8h2.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/></svg></span>
+                      <span class="plus-menu-label">Skill 技能</span>
+                      <span class="plus-menu-arrow" aria-hidden="true">›</span>
+                    </button>
+                    <div class="plus-menu-sep" role="separator"></div>
+                    <button id="btn-plan-policy" class="plus-menu-item" type="button" role="menuitem" aria-haspopup="menu" aria-expanded="false" title="计划策略：智能规划">
+                      <span class="plus-menu-ico" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M3.2 5.2l1.1 1.1 2-2M8 5.3h6.8M8 9.2h6.8M8 13.1h5" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/><circle cx="4.6" cy="9.2" r=".95" fill="currentColor"/><circle cx="4.6" cy="13.1" r=".95" fill="currentColor"/></svg></span>
+                      <span class="plus-menu-label">计划策略</span>
+                      <span id="plan-policy-label" class="plus-menu-meta">智能规划</span>
+                    </button>
+                    <button id="btn-team-collab" class="plus-menu-item is-enabled" type="button" role="menuitem" title="智能体团队协作：已开启" aria-label="智能体团队协作" aria-haspopup="dialog" aria-expanded="false">
+                      <span class="plus-menu-ico" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><circle cx="6.8" cy="6.2" r="2.2" stroke="currentColor" stroke-width="1.5"/><path d="M2.8 14c.5-2.1 2.1-3.3 4-3.3s3.5 1.2 4 3.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="12.2" cy="6.8" r="1.8" stroke="currentColor" stroke-width="1.45"/><path d="M11.6 10.9c1.6.2 2.9 1.2 3.4 3.1" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg></span>
+                      <span id="team-collab-label" class="plus-menu-label">团队协作</span>
+                      <span id="team-collab-count" class="team-collab-count">2</span>
+                    </button>
+                  </div>
+                  <!-- 子浮层锚定在 ＋ 按钮上方 -->
+                  <div id="mcp-menu-wrap" class="composer-sub-anchor">
+                    <div id="mcp-menu-popover" class="composer-menu-popover" aria-hidden="true">
+                      <div class="composer-menu-title composer-menu-title-row"><span>MCP 服务器</span><button id="btn-refresh-mcp-health" class="composer-menu-refresh" type="button" title="刷新 MCP 健康状态" aria-label="刷新 MCP 健康状态"><svg class="ui-mini-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3.2v2.6h-2.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+                      <div id="mcp-menu-list" class="composer-menu-list"></div>
+                    </div>
+                  </div>
+                  <div id="skill-menu-wrap" class="composer-sub-anchor">
+                    <div id="skill-menu-popover" class="composer-menu-popover" aria-hidden="true">
+                      <div class="composer-menu-title">Skill</div>
+                      <div id="skill-menu-list" class="composer-menu-list"></div>
+                    </div>
+                  </div>
+                  <div id="plan-policy-wrap" class="composer-sub-anchor">
+                    <div id="plan-policy-menu" class="plan-policy-menu" role="menu" aria-hidden="true">
+                      <button type="button" data-plan-policy="explicit"><strong>仅明确规划</strong><small>仅在你要求计划时创建</small></button>
+                      <button type="button" data-plan-policy="smart"><strong>智能规划</strong><small>复杂任务或明确要求时创建</small></button>
+                      <button type="button" data-plan-policy="always"><strong>总是规划</strong><small>每个执行任务都先建立计划</small></button>
+                    </div>
+                  </div>
+                  <div id="team-collab-wrap" class="composer-sub-anchor">
+                    <section id="team-collab-popover" class="team-collab-popover" role="dialog" aria-label="智能体团队协作设置" aria-hidden="true">
+                      <div class="team-collab-master" id="team-collab-master-row" role="checkbox" aria-checked="true" tabindex="0">
+                        <div class="team-collab-master-copy">
+                          <strong>启用智能体团队协作</strong>
+                          <small>开启后，主 Agent 执行任务时会自动调用已启用的 Bot 协同工作</small>
+                        </div>
+                        <button type="button" id="team-collab-switch" class="subview-toggle" role="switch" aria-checked="true" tabindex="-1" aria-label="切换智能体团队协作"><span></span></button>
+                      </div>
+                      <div class="team-collab-list-head">
+                        <span>可协作调用的 Bot</span>
+                        <span id="team-collab-active-meta">0 / 0 已开启</span>
+                      </div>
+                      <div id="team-collab-bot-list" class="team-collab-bot-list"></div>
+                      <div class="team-collab-foot">
+                        <button type="button" class="ui-link-btn" id="btn-team-collab-manage">前往 Bot 工作台管理 →</button>
+                      </div>
+                    </section>
                   </div>
                 </div>
-                <div id="skill-menu-wrap" class="composer-menu-wrap">
-                  <button id="btn-skill-menu" class="attachment-btn skill-menu-btn" type="button" title="Skill" aria-label="Skill">
-                    <svg class="skill-line-icon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.5 9.65 6.35 14.5 8 9.65 9.65 8 14.5 6.35 9.65 1.5 8 6.35 6.35 8 1.5Z"/><path d="M13 2.4v2.2M14.1 3.5h-2.2"/></svg>
+                <!-- 无边框执行模式文字按钮（借鉴 GPT「完全访问」） -->
+                <div id="execution-mode-wrap" class="execution-mode-wrap">
+                  <button id="btn-execution-mode" class="composer-ghost-mode-btn" type="button" title="执行模式：每次确认" aria-haspopup="menu" aria-expanded="false">
+                    <span class="execution-mode-icon ui-svg-icon" id="execution-mode-icon" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.4 14.2 4.7v4c0 3.2-2.2 5.4-5.2 6.5-3-1.1-5.2-3.3-5.2-6.5v-4L9 2.4Z" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/><path d="M6.8 9.1l1.5 1.5 3-3.1" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span id="execution-mode-label">每次确认</span>
                   </button>
-                  <div id="skill-menu-popover" class="composer-menu-popover" aria-hidden="true">
-                    <div class="composer-menu-title">Skill</div>
-                    <div id="skill-menu-list" class="composer-menu-list"></div>
+                  <div id="execution-mode-menu" class="execution-mode-menu" role="menu" aria-hidden="true">
+                    <button type="button" data-execution-mode="read-only"><strong>只读</strong><small>只允许读取与搜索</small></button>
+                    <button type="button" data-execution-mode="ask"><strong>每次确认</strong><small>危险操作逐项确认</small></button>
+                    <button type="button" data-execution-mode="auto"><strong>自动执行</strong><small>危险操作无需逐项确认</small></button>
                   </div>
                 </div>
               </div>
               <div class="composer-actions">
+                <!-- 右下角 1：极简圆形上下文进度环 -->
+                <div class="prism-context-wrap" id="prism-context-wrap">
+                  <button id="context-compression" class="context-ring-btn" type="button" title="查看上下文用量" aria-label="上下文用量" aria-expanded="false" aria-controls="prism-context-popover">
+                    <svg class="context-ring-svg" viewBox="0 0 20 20" aria-hidden="true">
+                      <circle class="context-ring-track" cx="10" cy="10" r="7" fill="none" stroke-width="2.2"></circle>
+                      <circle id="context-ring-fill" class="context-ring-fill" cx="10" cy="10" r="7" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="43.982" stroke-dashoffset="43.982"></circle>
+                    </svg>
+                    <canvas id="context-vial-canvas" hidden aria-hidden="true"></canvas>
+                    <span class="sr-only"><span id="context-progress" class="context-progress" role="progressbar" aria-label="上下文用量" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span><span id="context-summary" class="context-summary">等待首轮回复</span></span>
+                  </button>
+                  <section id="prism-context-popover" class="prism-context-popover hidden" aria-label="上下文用量">
+                    <h4>上下文用量</h4>
+                    <p id="prism-context-details"></p>
+                    <button id="btn-prism-compact" type="button">立即压缩上下文</button>
+                  </section>
+                </div>
+                <!-- 右下角 2：无边框模型 + 推理强度按钮 & GPT 风格滑块快调浮层 -->
+                <div id="model-quick-wrap" class="model-quick-wrap">
+                  <button id="current-model-btn" class="composer-ghost-model-btn" type="button" title="调节推理强度或切换模型" aria-haspopup="dialog" aria-controls="effort-quick-popover" aria-expanded="false">
+                    <span id="current-model-name">—</span><span id="current-effort-badge" class="effort-inline-text" hidden></span>
+                  </button>
+                  <section id="effort-quick-popover" class="effort-quick-popover hidden" role="dialog" aria-label="推理强度与模型快捷调节" aria-hidden="true">
+                    <div class="eqp-header">
+                      <span class="eqp-spacer" aria-hidden="true"></span>
+                      <div class="eqp-center">
+                        <div id="eqp-level-title" class="eqp-level-title">高</div>
+                        <button id="eqp-open-picker" class="eqp-model-link" type="button" title="打开模型列表切换模型">
+                          <span id="eqp-model-name">—</span><span class="eqp-chevron" aria-hidden="true">›</span>
+                        </button>
+                      </div>
+                      <button id="eqp-reset-btn" class="eqp-reset-btn" type="button" title="重置为默认强度" aria-label="重置为默认强度">
+                        <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M14 9a5 5 0 1 1-1.5-3.6M14 3.4v2.6h-2.6" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                      </button>
+                    </div>
+                    <div id="eqp-slider-wrap" class="eqp-slider-wrap">
+                      <div id="eqp-slider" class="eqp-slider" role="slider" tabindex="0" aria-label="推理强度" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2">
+                        <div id="eqp-slider-fill" class="eqp-slider-fill">
+                          <canvas id="eqp-orbit-canvas" class="eqp-orbit-canvas" width="472" height="64" aria-hidden="true"></canvas>
+                        </div>
+                        <div id="eqp-slider-dots" class="eqp-slider-dots" aria-hidden="true"></div>
+                        <div id="eqp-slider-thumb" class="eqp-slider-thumb" aria-hidden="true"></div>
+                      </div>
+                    </div>
+                    <div id="eqp-unsupported-note" class="eqp-unsupported-note hidden">当前模型不支持调节推理强度</div>
+                  </section>
+                </div>
+                <span id="turn-progress" class="sr-only" role="status"></span>
+                <button id="retry-turn" class="turn-tool" type="button" title="上轮未完成，重试" hidden>重试</button>
+                <button id="stop-turn" class="send-btn is-stopping" type="button" title="停止运行" aria-label="停止运行" hidden>
+                  <span class="send-stop" aria-hidden="true"></span>
+                </button>
                 <button id="btn-send" class="send-btn" type="button" title="发送" aria-label="发送" disabled>
-                  <span class="send-arrow" aria-hidden="true">&#8593;</span>
+                  <span class="send-arrow" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="M10 15V5.2M5.8 9.2 10 5l4.2 4.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
                   <span class="send-stop" aria-hidden="true"></span>
                 </button>
               </div>
@@ -244,32 +576,57 @@
 
     <div id="workbench-resizer" class="workbench-resizer" role="separator" aria-orientation="vertical" aria-controls="change-review-panel" aria-label="调整工作台宽度" tabindex="0"></div>
     <aside id="change-review-panel" class="change-review-panel" aria-hidden="true">
-      <header class="change-review-head"><div class="change-review-title"><div><h3>工作台</h3><p id="change-review-root">当前项目</p></div><button id="btn-workbench-help" class="workbench-help-btn" type="button" title="工作台帮助" aria-label="工作台帮助">?</button></div><button id="btn-close-change-review" class="set-close" type="button" aria-label="关闭">×</button></header>
+      <header class="change-review-head">
+        <div class="change-review-title">
+          <h3>工作台</h3>
+          <p id="change-review-root">当前项目</p>
+        </div>
+        <div class="workbench-actions">
+          <button id="btn-workbench-help" type="button" title="工作台帮助" aria-label="工作台帮助" aria-haspopup="dialog" aria-controls="workbench-help-popover">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.8 7a3.2 3.2 0 0 1 6.4 0c0 2.6-3.2 2.5-3.2 5M10 15.6v.1"/></svg>
+          </button>
+          <button id="btn-close-change-review" type="button" title="关闭工作台" aria-label="关闭工作台">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 5 10 10M15 5 5 15"/></svg>
+          </button>
+        </div>
+      </header>
       <nav class="change-review-tabs" aria-label="工作台视图">
-        <button class="change-review-tab active" type="button" data-review-view="review"><span class="review-tab-icon diff" aria-hidden="true"></span><span>改动审查</span></button>
-        <div class="workbench-tab-wrap"><button id="btn-workbench-browser" class="change-review-tab" type="button" aria-haspopup="menu" aria-expanded="false"><span class="review-tab-icon browser" aria-hidden="true"></span><span>浏览器</span></button><div id="browser-tab-menu" class="workbench-tab-menu" role="menu" aria-hidden="true"><div id="browser-tab-list" class="workbench-tab-list"></div><button id="btn-add-browser-tab" class="workbench-menu-add" type="button" role="menuitem">＋ 添加浏览器</button></div></div>
-        <div class="workbench-tab-wrap"><button id="btn-workbench-terminal" class="change-review-tab" type="button" aria-haspopup="menu" aria-expanded="false"><span class="review-tab-icon terminal" aria-hidden="true"></span><span>终端</span></button><div id="terminal-type-menu" class="workbench-tab-menu" role="menu" aria-hidden="true"><button type="button" role="menuitem" data-terminal-type="powershell">PowerShell</button><button type="button" role="menuitem" data-terminal-type="cmd">命令提示符</button></div></div>
+        <button class="change-review-tab active" type="button" data-review-view="review"><span class="ui-tab-svg" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><rect x="3.2" y="2.6" width="11.6" height="12.8" rx="2" stroke="currentColor" stroke-width="1.55"/><path d="M6.8 6.8h4.4M9 4.6v4.4M6.8 12h4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span><span>改动审查</span></button>
+        <button class="change-review-tab" type="button" data-review-view="preview">成果预览</button>
+        <div class="workbench-tab-wrap"><button id="btn-workbench-browser" class="change-review-tab" type="button" aria-haspopup="menu" aria-expanded="false"><span class="ui-tab-svg" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><circle cx="9" cy="9" r="6" stroke="currentColor" stroke-width="1.55"/><path d="M3.2 9h11.6M9 3c1.9 1.8 1.9 10.2 0 12M9 3C7.1 4.8 7.1 13.2 9 15" stroke="currentColor" stroke-width="1.4"/></svg></span><span>浏览器</span></button><div id="browser-tab-menu" class="workbench-tab-menu" role="menu" aria-hidden="true"><div id="browser-tab-list" class="workbench-tab-list"></div><button id="btn-add-browser-tab" class="workbench-menu-add" type="button" role="menuitem">＋ 添加浏览器</button></div></div>
+        <div class="workbench-tab-wrap"><button id="btn-workbench-terminal" class="change-review-tab" type="button" aria-haspopup="menu" aria-expanded="false"><span class="ui-tab-svg" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><rect x="2.6" y="3.4" width="12.8" height="11.2" rx="2.2" stroke="currentColor" stroke-width="1.55"/><path d="M5.6 7.1 8 9.2 5.6 11.3M9.4 11.3h3" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>终端</span></button><div id="terminal-type-menu" class="workbench-tab-menu" role="menu" aria-hidden="true"><button type="button" role="menuitem" data-terminal-type="powershell">PowerShell</button><button type="button" role="menuitem" data-terminal-type="cmd">命令提示符</button></div></div>
       </nav>
       <section id="change-review-view" class="change-review-view">
+        <div id="turn-review-history"></div>
         <div id="change-review-status" class="change-review-status">正在读取 Git 改动…</div>
         <div id="change-review-list" class="change-review-list"></div>
       </section>
+      <section id="turn-review-preview" class="change-review-view hidden" aria-label="成果预览"></section>
       <section id="internal-browser-view" class="internal-browser-view hidden" aria-label="软件内浏览器">
         <div class="browser-toolbar">
-          <button id="btn-browser-back" class="browser-icon-btn" type="button" title="后退" aria-label="后退">←</button>
-          <button id="btn-browser-forward" class="browser-icon-btn" type="button" title="前进" aria-label="前进">→</button>
-          <button id="btn-browser-reload" class="browser-icon-btn" type="button" title="刷新" aria-label="刷新">↻</button>
+          <button id="btn-browser-back" class="browser-icon-btn" type="button" title="后退" aria-label="后退"><svg class="ui-btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M11 4.8 6.8 9l4.2 4.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="btn-browser-forward" class="browser-icon-btn" type="button" title="前进" aria-label="前进"><svg class="ui-btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M7 4.8 11.2 9 7 13.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button id="btn-browser-reload" class="browser-icon-btn" type="button" title="刷新" aria-label="刷新"><svg class="ui-btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M14.2 9A5.2 5.2 0 1 1 12.6 5.2M14.2 3.8v2.8h-2.8" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <form id="browser-address-form" class="browser-address-form"><input id="browser-address" type="text" inputmode="url" autocomplete="off" spellcheck="false" value="https://www.bing.com" aria-label="网页地址" /></form>
         </div>
-        <webview id="internal-browser" class="internal-browser" src="https://www.bing.com" partition="persist:pi-browser"></webview>
+        <webview id="internal-browser" class="internal-browser" partition="persist:pi-browser"></webview>
       </section>
       <section id="terminal-view" class="terminal-view hidden" aria-label="项目终端"><div class="terminal-toolbar"><span id="terminal-cwd" class="terminal-cwd"></span><span id="terminal-type-label" class="terminal-type-label">PowerShell</span><button id="btn-stop-terminal" class="browser-icon-btn" type="button" title="停止当前命令" aria-label="停止当前命令" disabled>■</button></div><pre id="terminal-output" class="terminal-output" aria-live="polite"></pre><form id="terminal-command-form" class="terminal-command-form"><span id="terminal-prompt" aria-hidden="true">PS</span><input id="terminal-command" type="text" autocomplete="off" spellcheck="false" placeholder="在项目文件夹中运行命令" aria-label="终端命令" /><button id="btn-run-terminal" type="submit">运行</button></form></section>
-      <section id="workbench-help-popover" class="workbench-help-popover hidden" role="dialog" aria-modal="true" aria-labelledby="workbench-help-title"><header><h4 id="workbench-help-title">工作台帮助</h4><button id="btn-close-workbench-help" class="set-close" type="button" aria-label="关闭">×</button></header><div class="workbench-help-content"><p><strong>改动审查</strong>：查看项目 Git 改动，并接受、拒绝或回退单个文件。</p><p><strong>浏览器</strong>：点击标签管理多个浏览页签；新建页签会保存在浏览器菜单中。</p><p><strong>终端</strong>：命令在当前项目文件夹内运行；点击终端标签可切换 PowerShell 或命令提示符。</p><p>右上角 × 用于关闭整个工作台。</p></div></section>
+      <section id="workbench-help-popover" class="workbench-help-popover hidden" role="dialog" aria-modal="true" aria-labelledby="workbench-help-title"><header><h4 id="workbench-help-title">工作台帮助</h4><button id="btn-close-workbench-help" class="set-close" type="button" aria-label="关闭">×</button></header><div class="workbench-help-content"><p><strong>改动审查</strong>：展开时间线查看步骤，使用快照恢复文件，或审查 Git 改动。</p><p><strong>成果预览</strong>：选择任务写入的文件，预览图片或查看文本。</p><p><strong>浏览器</strong>：点击标签管理多个浏览页签；新建页签会保存在浏览器菜单中。</p><p><strong>终端</strong>：命令在当前项目文件夹内运行；点击终端标签可切换 PowerShell 或命令提示符。</p><p>右上角 × 用于关闭整个工作台。</p></div></section>
     </aside>
   </div>
 
+  <section id="collapsed-tasks-popover" class="collapsed-tasks-popover" role="dialog" aria-label="任务列表" aria-hidden="true">
+    <header class="ctp-head">
+      <span class="ctp-title">任务</span>
+      <button type="button" class="ctp-new-btn" id="btn-ctp-new-task" title="新建任务">＋ 新建</button>
+    </header>
+    <div id="collapsed-tasks-body" class="ctp-body"></div>
+  </section>
+
   <div id="project-context-menu" class="project-context-menu" aria-hidden="true">
     <button type="button" data-project-context-action="new-task">新建任务</button>
+    <button type="button" data-project-context-action="memory" aria-haspopup="dialog">项目记忆</button>
     <button type="button" class="danger" data-project-context-action="delete-project">删除项目</button>
   </div>
   <div id="task-context-menu" class="task-context-menu" aria-hidden="true">
@@ -294,149 +651,452 @@
     </section>
   </div>
 
-  <!-- ══════════ 设置面板（全屏遮罩） ══════════ -->
+  <!-- 设置面板 -->
   <div id="settings-overlay" class="settings-overlay hidden" aria-hidden="true">
     <div class="settings-backdrop"></div>
-    <div class="settings-modal">
-      <!-- 左侧 Tab -->
-      <aside class="set-nav">
-        <button class="set-tab active" data-tab="general">通用</button>
-        <button class="set-tab" data-tab="models">模型设置</button>
-        <button class="set-tab" data-tab="web-search">联网搜索</button>
-        <button class="set-tab" data-tab="local-models">本地模型</button>
-        <button class="set-tab" data-tab="mcp">MCP 管理</button>
-        <button class="set-tab" data-tab="skills">Skill 管理</button>
+    <div class="settings-modal" role="dialog" aria-modal="true" aria-label="设置">
+      <aside class="set-nav" aria-label="设置分类">
+        <div class="set-nav-title">设置</div>
+        <button class="set-tab" type="button" data-tab="general">
+          <svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="2.2" stroke="currentColor" stroke-width="1.5"/><path d="M9 2.6v1.5M9 13.9v1.5M2.6 9h1.5M13.9 9h1.5M4.5 4.5l1 1M12.5 12.5l1 1M13.5 4.5l-1 1M5.5 12.5l-1 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="9" r="4.9" stroke="currentColor" stroke-width="1.45"/></svg>
+          <span>通用</span>
+        </button>
+        <button class="set-tab" type="button" data-tab="appearance">
+          <svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2.7a6.3 6.3 0 1 0 0 12.6c1.1 0 1.7-.7 1.7-1.4 0-.5-.3-.9-.3-1.3 0-.6.5-1.1 1.2-1.1h1.3A2.4 2.4 0 0 0 15.3 9 6.3 6.3 0 0 0 9 2.7Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><circle cx="6.2" cy="7.5" r=".9" fill="currentColor"/><circle cx="9" cy="5.8" r=".9" fill="currentColor"/><circle cx="11.8" cy="7.5" r=".9" fill="currentColor"/></svg>
+          <span>外观</span>
+        </button>
+        <button class="set-tab" type="button" data-tab="models">
+          <svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="3" y="3" width="12" height="12" rx="2.6" stroke="currentColor" stroke-width="1.45"/><path d="M6.5 6.8h5M6.5 9.5h5M6.5 12.2h3.2" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
+          <span>模型</span>
+        </button>
+        <button class="set-tab" type="button" data-tab="extensions">
+          <svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2.8" y="2.8" width="5.1" height="5.1" rx="1.2" stroke="currentColor" stroke-width="1.45"/><rect x="10.1" y="2.8" width="5.1" height="5.1" rx="1.2" stroke="currentColor" stroke-width="1.45"/><rect x="2.8" y="10.1" width="5.1" height="5.1" rx="1.2" stroke="currentColor" stroke-width="1.45"/><path d="M12.65 10.4v4.5M10.4 12.65h4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>扩展与联网</span>
+        </button>
+        <button class="set-tab" type="button" data-tab="usage">
+          <svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 15V9m6 6V3m6 12V6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Token 用量</span>
+        </button>
+        <button class="set-tab" type="button" data-tab="updates"><svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 2v9m-3-3 3 3 3-3M3 12v3h12v-3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg><span>版本更新</span></button>
+        <button class="set-tab" type="button" data-tab="about">
+          <svg class="set-tab-ico" viewBox="0 0 18 18" fill="none" aria-hidden="true"><circle cx="9" cy="9" r="6.2" stroke="currentColor" stroke-width="1.45"/><path d="M9 8.1v3.7" stroke="currentColor" stroke-width="1.55" stroke-linecap="round"/><circle cx="9" cy="5.7" r=".9" fill="currentColor"/></svg>
+          <span>数据与关于</span>
+        </button>
       </aside>
       <!-- 右侧内容 -->
       <div class="set-body">
         <div class="set-head">
-          <h3 id="set-title">模型设置</h3>
-          <button id="btn-close-settings" class="set-close" title="关闭">✕</button>
+          <h3 id="set-title">通用</h3>
+          <button id="btn-close-settings" class="set-close" title="关闭" aria-label="关闭设置">✕</button>
         </div>
-        <!-- 通用 Tab -->
+
+        <section class="set-pane hidden" data-pane="updates">
+          <div class="update-page">
+            <div class="update-summary">
+              <img src="./assets/app-icon-rounded.png" width="48" height="48" alt="">
+              <div><strong>苹果Pi</strong><div id="update-status" role="status">正在获取更新状态…</div></div>
+              <div class="update-actions">
+                <button id="btn-update-download" class="general-setting-btn hidden" type="button">下载安装</button>
+                <button id="btn-check-update" class="general-setting-btn" type="button">检查更新</button>
+              </div>
+            </div>
+            <div class="update-meter">
+              <progress id="update-progress-bar" class="hidden" value="0" max="100" aria-label="下载进度"></progress>
+              <span id="update-progress-text" class="hidden"></span>
+            </div>
+            <div class="update-versions">当前版本 <strong id="update-current">—</strong>　最新版本 <strong id="update-latest">—</strong></div>
+            <div class="update-changes">
+              <h4>更新内容 <time id="update-release-date"></time></h4>
+              <div id="update-release-notes">暂无新版本说明</div>
+            </div>
+            <div class="general-setting-row">
+              <div><div class="general-setting-label">停止更新推送</div><div class="general-setting-meta">仍可在此检查更新，必要更新仍会提示</div></div>
+              <button id="toggle-update-notifications" class="menu-settings-toggle" type="button" role="switch" aria-label="停止更新推送" aria-checked="false"><span></span></button>
+            </div>
+          </div>
+        </section>
+        <div class="set-pane hidden" data-pane="usage"></div>
+        <!-- 1. 通用 Tab（Agent 行为 + 功能与交互） -->
         <div class="set-pane hidden" data-pane="general">
-          <div class="general-settings">
-            <div class="general-setting-row">
-              <div>
-                <div class="general-setting-label">界面缩放</div>
-                <div id="display-zoom-display" class="general-setting-meta">当前显示器</div>
+          <div class="set-group">
+            <div class="set-group-title">Agent 与任务行为</div>
+            <div class="general-settings">
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">默认执行模式</div>
+                  <div class="general-setting-meta">控制 Agent 修改文件或执行终端命令前的确认方式</div>
+                </div>
+                <div id="settings-execution-mode" class="set-seg-group" role="radiogroup" aria-label="默认执行模式">
+                  <button type="button" role="radio" data-settings-execution-mode="read-only" aria-checked="false">只读</button>
+                  <button type="button" role="radio" data-settings-execution-mode="ask" aria-checked="true">每次确认</button>
+                  <button type="button" role="radio" data-settings-execution-mode="auto" aria-checked="false">自动执行</button>
+                </div>
               </div>
-              <select id="display-zoom-select" class="general-setting-select" aria-label="界面缩放">
-                <option value="1">100%</option>
-                <option value="1.1">110%</option>
-                <option value="1.25">125%</option>
-                <option value="1.5">150%</option>
-              </select>
+              <div class="general-setting-row">
+                <div>
+                  <label class="general-setting-label" for="settings-max-running">最大并行任务数</label>
+                  <div class="general-setting-meta" id="max-running-help">同一文件的编辑会排队。降低上限不会中断正在运行的任务。</div>
+                  <div class="general-setting-meta" id="max-running-status" role="status" aria-live="polite">正在读取…</div>
+                </div>
+                <select id="settings-max-running" class="general-setting-select" aria-describedby="max-running-help max-running-status" disabled>
+                  <option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option>
+                </select>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <label class="general-setting-label" for="settings-performance">性能模式</label>
+                  <div class="general-setting-meta" id="performance-help">自动减少长对话的屏外绘制，保留工作台滑入动画。</div>
+                </div>
+                <select id="settings-performance" class="general-setting-select" aria-describedby="performance-help">
+                  <option value="auto">自动</option>
+                  <option value="fast">流畅优先</option>
+                  <option value="visual">视觉优先</option>
+                </select>
+              </div>
+              <div class="general-setting-row" id="close-to-tray-row" hidden style="display: none">
+                <div>
+                  <div class="general-setting-label">关闭窗口后在后台运行</div>
+                  <div class="general-setting-meta" id="close-to-tray-help">关闭窗口后任务继续运行。点击托盘图标恢复窗口，右键可退出。</div>
+                </div>
+                <button id="toggle-close-to-tray" class="menu-settings-toggle" type="button" role="switch" aria-label="关闭窗口后在后台运行" aria-describedby="close-to-tray-help" aria-checked="false"><span></span></button>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">执行过程中发送</div>
+                  <div class="general-setting-meta" id="during-run-help">当前任务完成后，按队列顺序逐条发送</div>
+                </div>
+                <div id="during-run-mode" class="set-seg-group" role="group" aria-label="执行过程中发送" aria-describedby="during-run-help">
+                  <button type="button" value="queue" aria-pressed="true">队列</button>
+                  <button type="button" value="direct" aria-pressed="false">直接发送</button>
+                </div>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">默认计划策略</div>
+                  <div class="general-setting-meta">决定任务执行前何时自动建立结构化步骤计划</div>
+                </div>
+                <div id="settings-plan-policy" class="set-seg-group" role="radiogroup" aria-label="默认计划策略">
+                  <button type="button" role="radio" data-settings-plan-policy="explicit" aria-checked="false">仅明确</button>
+                  <button type="button" role="radio" data-settings-plan-policy="smart" aria-checked="true">智能规划</button>
+                  <button type="button" role="radio" data-settings-plan-policy="always" aria-checked="false">总是规划</button>
+                </div>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">智能体团队协作</div>
+                  <div class="general-setting-meta">开启后主 Agent 可自动调用已启用的专长 Bot 协同工作</div>
+                </div>
+                <div class="set-row-actions">
+                  <button id="btn-settings-manage-bots" class="general-setting-btn" type="button">管理 Bot</button>
+                  <button id="toggle-settings-team-collab" class="menu-settings-toggle" type="button" role="switch" aria-checked="true" title="切换智能体团队协作"><span></span></button>
+                </div>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">项目长期记忆</div>
+                  <div id="settings-project-memory-meta" class="general-setting-meta">为当前项目保存跨会话背景说明与偏好约定</div>
+                </div>
+                <button id="btn-settings-project-memory" class="general-setting-btn" type="button">编辑记忆</button>
+              </div>
             </div>
-            <div class="general-setting-row">
-              <div>
-                <div class="general-setting-label">当前版本</div>
-                <div id="app-version-channel" class="general-setting-meta">正在读取版本信息…</div>
+          </div>
+
+          <div class="set-group">
+            <div class="set-group-title">工作区与交互</div>
+            <div class="general-settings">
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">对话宽度</div>
+                  <div class="general-setting-meta">同时调整消息正文和输入框的宽度</div>
+                </div>
+                <div id="chat-width" class="prism-choices set-inline-choices" role="group" aria-label="对话宽度">
+                  <button type="button" value="narrow" aria-pressed="false">窄</button>
+                  <button type="button" value="wide" aria-pressed="true">宽</button>
+                  <button type="button" value="full" aria-pressed="false">铺满</button>
+                </div>
               </div>
-              <output id="app-version" class="general-setting-value" aria-live="polite">—</output>
-            </div>
-            <div class="general-setting-row">
-              <div>
-                <div class="general-setting-label">软件更新</div>
-                <div id="update-status" class="general-setting-meta">仅正式安装版支持自动更新</div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">工具步骤展示</div>
+                  <div class="general-setting-meta">调节对话中思考与工具卡片的默认详略程度</div>
+                </div>
+                <div id="tool-display" class="prism-choices set-inline-choices" role="radiogroup" aria-label="工具步骤展示">
+                  <label><input type="radio" name="tool-display" value="compact"><span>简洁</span></label>
+                  <label><input type="radio" name="tool-display" value="standard" checked><span>标准</span></label>
+                  <label><input type="radio" name="tool-display" value="detailed"><span>详细</span></label>
+                </div>
               </div>
-              <button id="btn-check-update" class="general-setting-btn" type="button">检查更新</button>
-            </div>
-            <div class="general-setting-row">
-              <div>
-                <div class="general-setting-label">停止更新推送</div>
-                <div class="general-setting-meta">打开后将不再接收普通更新通知（必要更新仍会提示）</div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">宽窗常驻缩略审查面板</div>
+                  <div class="general-setting-meta">窗口足够宽时自动在右上角常驻展示产物、子智能体、来源与计划</div>
+                </div>
+                <button id="toggle-settings-mini-review" class="menu-settings-toggle is-enabled" type="button" role="switch" aria-checked="true" title="宽窗常驻缩略审查面板"><span></span></button>
               </div>
-              <button id="toggle-update-notifications" class="menu-settings-toggle" type="button" role="switch" aria-checked="false" title="停止更新推送"><span></span></button>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">启用 Mermaid 图表绘制</div>
+                  <div class="general-setting-meta">遇到流程图、架构图、时序图请求时自动渲染可导出矢量图</div>
+                </div>
+                <button id="toggle-mermaid-diagram" class="menu-settings-toggle" type="button" role="switch" aria-checked="true" title="启用 Mermaid 图表绘制"><span></span></button>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">CUA 电脑操控</div>
+                  <div class="general-setting-meta">允许 Agent 截屏观察桌面并执行鼠标点击、键盘输入与窗口切换</div>
+                </div>
+                <button id="toggle-cua-enabled" class="menu-settings-toggle is-enabled" type="button" role="switch" aria-checked="true" title="切换 CUA 电脑操控"><span></span></button>
+              </div>
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">电脑操控全屏跑马灯提示</div>
+                  <div class="general-setting-meta">CUA 操控电脑时在屏幕四周亮起流光跑马灯与顶部急停条（Alt+Shift+Esc 可随时急停）</div>
+                </div>
+                <div class="set-row-actions">
+                  <button id="btn-preview-cua-overlay" class="general-setting-btn" type="button">预览跑马灯</button>
+                  <button id="toggle-cua-marquee" class="menu-settings-toggle is-enabled" type="button" role="switch" aria-checked="true" title="切换全屏跑马灯提示"><span></span></button>
+                </div>
+              </div>
+              <div class="general-setting-row browser-location-row">
+                <div>
+                  <div class="general-setting-label">默认浏览器打开位置</div>
+                  <div class="general-setting-meta">点击对话中的网页地址时使用</div>
+                </div>
+                <div id="browser-open-location" class="browser-location-options" role="radiogroup" aria-label="默认浏览器打开位置">
+                  <button type="button" role="radio" data-browser-location="external" aria-checked="false">外部浏览器</button>
+                  <button type="button" role="radio" data-browser-location="internal" aria-checked="true">内部浏览器</button>
+                </div>
+              </div>
             </div>
           </div>
         </div>
-        <!-- 模型设置 Tab -->
+
+        <!-- 2. 外观 Tab（界面缩放 + Prism 调色台） -->
+        <section class="set-pane hidden" data-pane="appearance">
+          <div class="set-group">
+            <div class="set-group-title">界面显示</div>
+            <div class="general-settings">
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">界面缩放</div>
+                  <div id="display-zoom-display" class="general-setting-meta">当前显示器</div>
+                </div>
+                <select id="display-zoom-select" class="general-setting-select" aria-label="界面缩放">
+                  <option value="1">100%</option>
+                  <option value="1.1">110%</option>
+                  <option value="1.25">125%</option>
+                  <option value="1.5">150%</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="general-setting-row radius-setting">
+            <span class="general-setting-label" id="radius-title">统一圆角</span>
+            <input id="global-radius" type="range" min="0" max="50" value="12" aria-label="统一圆角半径" disabled>
+            <output for="global-radius" id="radius-value">12px</output>
+            <button type="button" id="toggle-global-radius" class="menu-settings-toggle" role="switch" aria-checked="false" aria-labelledby="radius-title"><span></span></button>
+          </div>
+
+          <div class="prism-settings">
+            <h4>主题</h4>
+            <div class="prism-control">
+              <div id="prism-background-label" class="prism-control-label">选择主题</div>
+              <div class="prism-choices" role="group" aria-labelledby="prism-background-label">
+                <button type="button" data-prism-setting="background" data-prism-value="dynamic">Prism</button>
+                <button type="button" data-prism-setting="background" data-prism-value="solid">纯色</button>
+                <button type="button" data-prism-setting="background" data-prism-value="custom">自定义</button>
+              </div>
+            </div>
+            <div id="theme-studio" hidden></div>
+            <div id="theme-palette" class="prism-control">
+              <div id="prism-palette-label" class="prism-control-label">调色板</div>
+              <div class="prism-choices prism-swatches" role="group" aria-labelledby="prism-palette-label">
+                <button type="button" data-prism-setting="palette" data-prism-value="obsidian">黑曜</button>
+                <button type="button" data-prism-setting="palette" data-prism-value="charcoal">暖炭</button>
+                <button type="button" data-prism-setting="palette" data-prism-value="crystal">晶澈</button>
+                <button type="button" data-prism-setting="palette" data-prism-value="alabaster">暖石</button>
+              </div>
+            </div>
+            <div id="prism-options" class="prism-settings">
+            <h4>Prism 调色台</h4>
+            <div class="prism-control">
+              <div id="prism-accent-label" class="prism-control-label">光谱强调色</div>
+              <div class="prism-choices" role="group" aria-labelledby="prism-accent-label">
+                <button type="button" data-prism-setting="accent" data-prism-value="prism">棱镜</button>
+                <button type="button" data-prism-setting="accent" data-prism-value="cobalt">钴蓝</button>
+                <button type="button" data-prism-setting="accent" data-prism-value="iris">鸢尾</button>
+                <button type="button" data-prism-setting="accent" data-prism-value="amber">琥珀</button>
+                <button type="button" data-prism-setting="accent" data-prism-value="mono">石墨</button>
+              </div>
+            </div>
+            <div class="prism-control">
+              <div id="prism-motion-label" class="prism-control-label">动效档位</div>
+              <div class="prism-choices" role="group" aria-labelledby="prism-motion-label">
+                <button type="button" data-prism-setting="motion" data-prism-value="off">关闭</button>
+                <button type="button" data-prism-setting="motion" data-prism-value="subtle">轻微</button>
+                <button type="button" data-prism-setting="motion" data-prism-value="standard">标准</button>
+                <button type="button" data-prism-setting="motion" data-prism-value="ultra">极致</button>
+              </div>
+            </div>
+            <div class="prism-control">
+              <div id="prism-speed-label" class="prism-control-label">动效速度</div>
+              <div class="prism-choices" role="group" aria-labelledby="prism-speed-label">
+                <button type="button" data-prism-setting="motionSpeed" data-prism-value="1">1×</button>
+                <button type="button" data-prism-setting="motionSpeed" data-prism-value="0.5">0.5×</button>
+                <button type="button" data-prism-setting="motionSpeed" data-prism-value="0.2">0.2×</button>
+              </div>
+            </div>
+            <div class="prism-control">
+              <div class="prism-control-label"><label for="prism-ambient">背景强度</label><output for="prism-ambient" id="prism-ambient-value">100%</output></div>
+              <input id="prism-ambient" data-prism-range="ambient" type="range" min="0" max="100" value="100" />
+            </div>
+            <div class="prism-control">
+              <div class="prism-control-label"><label for="prism-scrim">阅读区遮罩</label><output for="prism-scrim" id="prism-scrim-value">28%</output></div>
+              <input id="prism-scrim" data-prism-range="scrim" type="range" min="0" max="100" value="28" />
+            </div>
+            <p class="prism-optics-credit" title="https://github.com/RMvdesi/obsidian-prism">背景引擎来自 Obsidian Prism · RMvdesi · GPL-3.0</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. 模型 Tab（云端与自定义厂商 + 本地模型中心） -->
         <div class="set-pane" data-pane="models">
-          <div id="provider-list" class="provider-list">
-            <!-- JS 动态渲染厂商列表 -->
+          <div class="set-subtabs" role="tablist" aria-label="模型分类">
+            <button type="button" class="set-subtab active" role="tab" aria-selected="true" data-subtab-group="models" data-subtab="cloud">云端与自定义厂商</button>
+            <button type="button" class="set-subtab" role="tab" aria-selected="false" data-subtab-group="models" data-subtab="local">本地模型中心</button>
           </div>
-        </div>
-        <!-- 联网搜索 Tab -->
-        <div class="set-pane hidden" data-pane="web-search">
-          <section class="web-search-settings" aria-labelledby="web-search-title">
-            <div class="web-search-heading">
-              <div>
-                <h4 id="web-search-title">Tavily 联网搜索</h4>
-                <p>默认使用无需配置的 Keyless 免费模式。</p>
+          <div class="set-subpane" data-subpane-group="models" data-subpane="cloud">
+            <div id="provider-list" class="provider-list">
+              <!-- JS 动态渲染厂商列表 -->
+            </div>
+          </div>
+          <div class="set-subpane hidden" data-subpane-group="models" data-subpane="local">
+            <section class="local-models-settings">
+              <div class="local-models-heading">
+                <div><h4>本地模型中心</h4><p>自动检测正在运行的 Ollama、LM Studio、llama.cpp 本地推理服务，并一键接入模型选择器。</p></div>
+                <button id="btn-refresh-local-models" class="web-search-link" type="button">重新检测</button>
               </div>
-              <span id="web-search-status" class="web-search-status">正在检查</span>
+              <div id="local-model-list" class="local-model-list"></div>
+            </section>
+          </div>
+        </div>
+
+        <!-- 4. 扩展与联网 Tab（MCP 服务 + Skill 技能 + Tavily 联网搜索） -->
+        <div class="set-pane hidden" data-pane="extensions">
+          <div class="set-subtabs" role="tablist" aria-label="扩展与联网分类">
+            <button type="button" class="set-subtab active" role="tab" aria-selected="true" data-subtab-group="extensions" data-subtab="mcp">MCP 服务</button>
+            <button type="button" class="set-subtab" role="tab" aria-selected="false" data-subtab-group="extensions" data-subtab="skills">Skill 技能</button>
+            <button type="button" class="set-subtab" role="tab" aria-selected="false" data-subtab-group="extensions" data-subtab="web-search">联网搜索</button>
+          </div>
+          <div class="set-subpane" data-subpane-group="extensions" data-subpane="mcp">
+            <div class="integration-pane-head">
+              <p>已启用的服务器会在会话中提供工具调用。</p>
+              <button id="btn-scan-mcp-integrations" class="web-search-link" type="button">扫描并导入 MCP</button>
             </div>
-            <div class="web-search-key-row">
-              <label for="tavily-api-key">Tavily API Key</label>
-              <div class="web-search-key-input-row">
-                <input id="tavily-api-key" class="api-key-input" type="password" autocomplete="off" placeholder="可选：输入个人 Key 以获得更高额度" />
-                <button id="btn-save-tavily-key" class="api-key-save" type="button">保存</button>
+            <div id="mcp-settings-list" class="integration-list"></div>
+          </div>
+          <div class="set-subpane hidden" data-subpane-group="extensions" data-subpane="skills">
+            <div class="integration-pane-head">
+              <p>启用后，Agent 可在需要时加载对应工作流说明。</p>
+              <button id="btn-scan-skill-integrations" class="web-search-link" type="button">扫描并导入 Skill</button>
+            </div>
+            <div id="skill-settings-list" class="integration-list"></div>
+          </div>
+          <div class="set-subpane hidden" data-subpane-group="extensions" data-subpane="web-search">
+            <section class="web-search-settings" aria-labelledby="web-search-title">
+              <div class="web-search-heading">
+                <div>
+                  <h4 id="web-search-title">Tavily 联网搜索</h4>
+                  <p>默认使用无需配置的 Keyless 免费模式。</p>
+                </div>
+                <span id="web-search-status" class="web-search-status">正在检查</span>
               </div>
-              <p class="web-search-help">留空并保存即可恢复 Keyless 免费模式。Key 仅加密保存在本机，不会显示在界面中。</p>
-            </div>
-            <div class="web-search-actions">
-              <button id="btn-open-tavily-dashboard" class="web-search-link" type="button">获取免费 API Key</button>
-              <button id="btn-clear-tavily-key" class="web-search-clear" type="button" hidden>清除已保存的 Key</button>
-            </div>
-          </section>
-        </div>
-        <div class="set-pane hidden" data-pane="local-models">
-          <section class="local-models-settings">
-            <div class="local-models-heading">
-              <div><h4>本地模型中心</h4><p>自动检测正在运行的本地推理服务，并接入模型选择器。</p></div>
-              <button id="btn-refresh-local-models" class="web-search-link" type="button">重新检测</button>
-            </div>
-            <div id="local-model-list" class="local-model-list"></div>
-          </section>
-        </div>
-        <!-- MCP Tab -->
-        <div class="set-pane hidden" data-pane="mcp">
-          <div class="integration-pane-head">
-            <p>已启用的服务器会在新会话中提供工具调用。</p>
-            <button id="btn-rescan-integrations" class="web-search-link" type="button">重新扫描</button>
+              <div class="web-search-key-row">
+                <label for="tavily-api-key">Tavily API Key</label>
+                <div class="web-search-key-input-row">
+                  <input id="tavily-api-key" class="api-key-input" type="password" autocomplete="off" placeholder="可选：输入个人 Key 以获得更高额度" />
+                  <button id="btn-save-tavily-key" class="api-key-save" type="button">保存</button>
+                </div>
+                <p class="web-search-help">留空并保存即可恢复 Keyless 免费模式。Key 仅加密保存在本机，不会显示在界面中。</p>
+              </div>
+              <div class="web-search-actions">
+                <button id="btn-open-tavily-dashboard" class="web-search-link" type="button">获取免费 API Key</button>
+                <button id="btn-clear-tavily-key" class="web-search-clear" type="button" hidden>清除已保存的 Key</button>
+              </div>
+            </section>
+            <section class="web-search-settings searxng-settings" aria-labelledby="searxng-title">
+              <div class="web-search-heading">
+                <div>
+                  <h4 id="searxng-title">本地 SearXNG 元搜索</h4>
+                  <p>部署在本机的免费元搜索引擎，无额度限制；启用后 Agent 可调用 searxng_search。</p>
+                </div>
+                <span id="searxng-status" class="web-search-status">正在检查</span>
+              </div>
+              <dl class="searxng-facts" id="searxng-facts"></dl>
+              <div class="searxng-options">
+                <label class="searxng-option" for="searxng-toggle-enabled">
+                  <span class="searxng-option-text">
+                    <span class="searxng-option-title">启用 searxng_search 工具</span>
+                    <span class="searxng-option-help">Agent 在需要实时信息时优先使用本地引擎（需 Bot 已开启联网能力）。</span>
+                  </span>
+                  <button id="searxng-toggle-enabled" class="integration-toggle" type="button" role="switch" aria-checked="false"></button>
+                </label>
+                <label class="searxng-option" for="searxng-toggle-autostart">
+                  <span class="searxng-option-text">
+                    <span class="searxng-option-title">随苹果Pi 一起启动</span>
+                    <span class="searxng-option-help">应用启动时自动拉起本地服务；退出应用时一并停止由应用启动的进程。</span>
+                  </span>
+                  <button id="searxng-toggle-autostart" class="integration-toggle" type="button" role="switch" aria-checked="false"></button>
+                </label>
+                <label class="searxng-option searxng-option-field" for="searxng-url">
+                  <span class="searxng-option-title">服务地址</span>
+                  <input id="searxng-url" class="api-key-input searxng-input" type="text" autocomplete="off" spellcheck="false" placeholder="http://127.0.0.1:8888" />
+                </label>
+                <label class="searxng-option searxng-option-field" for="searxng-dir">
+                  <span class="searxng-option-title">部署目录</span>
+                  <input id="searxng-dir" class="api-key-input searxng-input" type="text" autocomplete="off" spellcheck="false" placeholder="C:\Users\you\searxng" />
+                </label>
+              </div>
+              <div class="web-search-actions">
+                <button id="btn-searxng-save" class="web-search-link" type="button">保存设置</button>
+                <button id="btn-searxng-check" class="web-search-link" type="button">检查服务</button>
+                <button id="btn-searxng-start" class="web-search-link" type="button">启动服务</button>
+                <button id="btn-searxng-stop" class="web-search-clear" type="button">停止服务</button>
+                <button id="btn-searxng-open" class="web-search-link" type="button">打开网页界面</button>
+              </div>
+              <p class="web-search-help" id="searxng-message" hidden></p>
+            </section>
           </div>
-          <div id="mcp-settings-list" class="integration-list"></div>
         </div>
-        <!-- Skill Tab -->
-        <div class="set-pane hidden" data-pane="skills">
-          <div class="integration-pane-head">
-            <p>启用后，Agent 可在需要时加载对应工作流说明。</p>
+
+        <!-- 5. 数据与关于 Tab（归档/环境/帮助 + 版本与更新） -->
+        <section class="set-pane hidden" data-pane="about">
+          <div class="set-group">
+            <div class="set-group-title">数据与诊断</div>
+            <div class="general-settings">
+              <div class="general-setting-row"><div><div class="general-setting-label">归档对话</div><div class="general-setting-meta">查看和恢复已归档的任务记录</div></div><button class="general-setting-btn" type="button" data-action="open-archive">查看归档</button></div>
+              <div class="general-setting-row"><div><div class="general-setting-label">本机运行环境</div><div class="general-setting-meta">检查 Node、Git、Python 等本机运行依赖</div></div><button class="general-setting-btn" type="button" data-action="open-environment">检测环境</button></div>
+              <div class="general-setting-row"><div><div class="general-setting-label">工作台使用帮助</div><div class="general-setting-meta">了解改动审查、内置浏览器与项目终端用法</div></div><button class="general-setting-btn" type="button" data-action="open-workbench-help">工作台帮助</button></div>
+            </div>
           </div>
-          <div id="skill-settings-list" class="integration-list"></div>
-        </div>
+
+          <div class="set-group">
+            <div class="set-group-title">版本与更新</div>
+            <div class="general-settings">
+              <div class="general-setting-row">
+                <div>
+                  <div class="general-setting-label">当前版本</div>
+                  <div id="app-version-channel" class="general-setting-meta">正在读取版本信息…</div>
+                </div>
+                <output id="app-version" class="general-setting-value" aria-live="polite">—</output>
+              </div>
+              <div class="general-setting-row"><div class="general-setting-label">软件更新</div><button class="general-setting-btn" type="button" id="btn-open-updates">查看更新</button></div>
+            </div>
+          </div>
+        </section>
       </div>
     </div>
-  </div>
-
-  <!-- 菜单设置：独立界面，不包含通用设置侧边栏 -->
-  <div id="menu-settings-overlay" class="menu-settings-overlay hidden" aria-hidden="true">
-    <div class="menu-settings-backdrop"></div>
-    <section class="menu-settings-modal" role="dialog" aria-modal="true" aria-labelledby="menu-settings-title">
-      <header class="menu-settings-head">
-        <h3 id="menu-settings-title">菜单设置</h3>
-        <button id="btn-close-menu-settings" class="set-close" type="button" title="关闭" aria-label="关闭">×</button>
-      </header>
-      <div class="menu-settings-content">
-        <section class="menu-settings-skeleton" aria-label="菜单项">
-          <div class="menu-settings-section-title">图表</div>
-          <div class="menu-settings-row">
-            <span>启用 Mermaid 图表绘制</span>
-            <button id="toggle-mermaid-diagram" class="menu-settings-toggle" type="button" role="switch" aria-checked="true" title="启用 Mermaid 图表绘制"><span></span></button>
-          </div>
-        </section>
-        <section class="menu-settings-skeleton menu-browser-settings" aria-label="浏览器设置">
-          <div class="menu-settings-section-title">浏览器</div>
-          <div class="menu-settings-row browser-location-row">
-            <div><div>默认浏览器打开位置</div><small>点击对话中的网页地址时使用</small></div>
-            <div id="browser-open-location" class="browser-location-options" role="radiogroup" aria-label="默认浏览器打开位置">
-              <button type="button" role="radio" data-browser-location="external" aria-checked="false">外部浏览器</button>
-              <button type="button" role="radio" data-browser-location="internal" aria-checked="true">内部浏览器</button>
-            </div>
-          </div>
-        </section>
-      </div>
-    </section>
   </div>
 
   <div id="integration-import-overlay" class="integration-import-overlay hidden" aria-hidden="true">
@@ -447,7 +1107,7 @@
       <div id="integration-import-details" class="integration-import-details"></div>
       <div class="integration-import-actions">
         <button id="btn-dismiss-integration-import" class="web-search-link" type="button">暂不导入</button>
-        <button id="btn-confirm-integration-import" class="api-key-save" type="button">导入并启用</button>
+        <button id="btn-confirm-integration-import" class="api-key-save" type="button">导入配置</button>
       </div>
     </section>
   </div>
@@ -455,23 +1115,368 @@
   <!-- ══════════ 模型选择器弹窗 ══════════ -->
   <div id="model-picker" class="model-picker hidden" aria-hidden="true">
     <div class="mp-backdrop"></div>
-    <div class="mp-popover">
+    <div id="model-picker-dialog" class="mp-popover" role="dialog" aria-label="选择模型" aria-modal="true">
       <div class="mp-head">
-        <h4>选择模型</h4>
-        <button id="btn-close-picker" class="set-close">✕</button>
+        <label class="mp-search-wrap">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="6.7" cy="6.7" r="4.8"/><path d="m10.3 10.3 3.8 3.8" stroke-linecap="round"/></svg>
+          <input id="mp-search" type="search" autocomplete="off" spellcheck="false" aria-label="搜索模型名称、ID 或厂商" aria-controls="mp-list" placeholder="搜索模型、ID 或厂商" />
+        </label>
+        <button id="mp-manage" type="button" title="管理模型" aria-label="管理模型">管理</button>
+        <button id="btn-close-picker" type="button" aria-label="关闭模型选择器" title="关闭 (Esc)">
+          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m4 4 8 8M12 4l-8 8"/></svg>
+        </button>
       </div>
       <div id="mp-list" class="mp-list"><!-- JS 动态渲染 --></div>
+      <div id="mp-status" role="status" hidden></div>
+      <footer class="mp-effort" hidden>
+        <label for="mp-effort-levels">推理强度</label>
+        <input id="mp-effort-levels" type="range" min="0" max="0" step="1" value="0" />
+        <span id="mp-effort-value" aria-hidden="true"></span>
+      </footer>
     </div>
+  </div>
+
+  <div id="provider-model-config-modal" class="provider-model-config-modal hidden" aria-hidden="true">
+    <div class="provider-model-config-backdrop" data-action="close-provider-model-config"></div>
+    <section class="provider-model-config-dialog" role="dialog" aria-modal="true" aria-labelledby="provider-model-config-title">
+      <header class="provider-model-config-head">
+        <div>
+          <span id="provider-model-config-kicker" class="provider-model-config-kicker">模型配置</span>
+          <h3 id="provider-model-config-title">模型配置</h3>
+        </div>
+        <button id="btn-close-provider-model-config" class="set-close" type="button" aria-label="关闭模型配置">✕</button>
+      </header>
+      <div id="provider-model-config-content" class="provider-model-config-content"></div>
+    </section>
+  </div>
+
+  <!-- ══════════ 插件详情弹窗 ══════════ -->
+  <div id="plugin-detail-overlay" class="ui-modal-overlay plugin-detail-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-plugin-detail-close></div>
+    <section class="plugin-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="plugin-detail-title">
+      <header class="plugin-detail-head">
+        <div class="plugin-detail-title-wrap">
+          <span class="plugin-detail-icon" id="plugin-detail-icon" aria-hidden="true"></span>
+          <div class="plugin-detail-title-meta">
+            <h3 id="plugin-detail-title">插件名称</h3>
+            <span class="plugin-detail-kind" id="plugin-detail-kind">Skill 技能</span>
+          </div>
+        </div>
+        <button class="set-close" type="button" data-plugin-detail-close aria-label="关闭">✕</button>
+      </header>
+      <div class="plugin-detail-status-row">
+        <span class="plugin-detail-status-label" id="plugin-detail-status-text">当前状态：已启用</span>
+        <button type="button" id="plugin-detail-toggle" class="menu-settings-toggle" role="switch" aria-checked="true" aria-label="切换启用状态"><span></span></button>
+      </div>
+      <div class="plugin-detail-body">
+        <div class="plugin-detail-section-label">详细说明</div>
+        <p id="plugin-detail-desc"></p>
+      </div>
+      <footer class="plugin-detail-foot">
+        <button class="ui-btn-ghost" type="button" id="btn-plugin-detail-settings">在设置中管理</button>
+        <button class="ui-btn-primary" type="button" data-plugin-detail-close>关闭</button>
+      </footer>
+    </section>
+  </div>
+
+  <!-- ══════════ LobeChat 开源 Bot 市场弹窗 ══════════ -->
+  <div id="bot-market-overlay" class="ui-modal-overlay bot-market-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-bot-close></div>
+    <section class="bot-market-dialog" role="dialog" aria-modal="true" aria-labelledby="bot-market-heading">
+      <header class="bot-detail-head">
+        <div>
+          <h3 id="bot-market-heading">LobeChat 开源 Bot 市场</h3>
+          <div class="bot-detail-sub" id="bot-market-status">兼容 LobeChat Agents Index · 添加后立即出现在左侧列表并可直接对话</div>
+        </div>
+        <div class="bot-market-head-actions">
+          <button type="button" class="subview-secondary-btn bot-sync-btn" id="btn-bot-sync-market">
+            <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.35-3.5M13.2 3.2v2.4h-2.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>同步在线索引</span>
+          </button>
+          <button class="ui-modal-close" type="button" data-bot-close aria-label="关闭">×</button>
+        </div>
+      </header>
+      <div class="bot-market-modal-controls">
+        <div class="bot-search-wrap">
+          <svg class="bot-search-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7.2" cy="7.2" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.7 10.7 13.8 13.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <input id="bot-market-search-input" class="bot-search-input" type="search" placeholder="搜索开源 Bot 名称、简介或标签..." autocomplete="off" />
+        </div>
+        <div class="bot-cat-chips" id="bot-cat-chips" role="group" aria-label="市场分类筛选">
+          <button type="button" class="bot-cat-chip active" data-bot-cat="all">全部</button>
+          <button type="button" class="bot-cat-chip" data-bot-cat="coding">编程开发</button>
+          <button type="button" class="bot-cat-chip" data-bot-cat="writing">写作文档</button>
+          <button type="button" class="bot-cat-chip" data-bot-cat="academic">学术研究</button>
+          <button type="button" class="bot-cat-chip" data-bot-cat="design">产品设计</button>
+          <button type="button" class="bot-cat-chip" data-bot-cat="efficiency">效率工具</button>
+        </div>
+      </div>
+      <div class="bot-market-modal-body"><div id="bot-market-grid" class="bot-grid"></div></div>
+    </section>
+  </div>
+
+  <!-- ══════════ Bot 详情弹窗 ══════════ -->
+  <div id="bot-detail-overlay" class="ui-modal-overlay bot-detail-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-bot-close></div>
+    <section class="bot-detail-dialog" role="dialog" aria-modal="true" aria-labelledby="bot-detail-title">
+      <header class="bot-detail-head">
+        <div class="bot-detail-title-wrap">
+          <span class="bot-detail-avatar" id="bot-detail-avatar" aria-hidden="true">🤖</span>
+          <div class="bot-detail-meta">
+            <div class="bot-detail-name-row">
+              <h3 id="bot-detail-title">Bot 名称</h3>
+              <span class="bot-source-pill" id="bot-detail-source">自定义</span>
+            </div>
+            <div class="bot-detail-sub" id="bot-detail-sub"></div>
+          </div>
+        </div>
+        <button class="ui-modal-close" type="button" data-bot-close aria-label="关闭">×</button>
+      </header>
+      <div class="bot-detail-body">
+        <p class="bot-detail-desc" id="bot-detail-desc"></p>
+        <div class="bot-detail-tags" id="bot-detail-tags"></div>
+        <div class="bot-binding-summary" id="bot-detail-bindings"></div>
+        <div class="bot-section-label">系统提示词（systemRole）</div>
+        <pre class="bot-system-role-box" id="bot-detail-prompt"></pre>
+      </div>
+      <footer class="bot-detail-foot">
+        <div class="bot-detail-foot-left">
+          <button class="ui-btn-ghost" type="button" id="btn-bot-detail-export">导出 JSON</button>
+          <button class="ui-btn-ghost" type="button" id="btn-bot-detail-edit">模型与功能设置</button>
+          <button class="ui-btn-ghost ui-btn-ghost-danger" type="button" id="btn-bot-detail-delete">移除</button>
+        </div>
+        <div class="bot-detail-foot-right">
+          <button class="ui-btn-ghost" type="button" id="btn-bot-detail-install" hidden>仅添加到列表</button>
+          <button class="ui-btn-primary" type="button" id="btn-bot-detail-start">立即开始对话</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  <!-- ══════════ Bot 模型与功能配置弹窗 ══════════ -->
+  <div id="bot-editor-overlay" class="ui-modal-overlay bot-editor-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-bot-close></div>
+    <section class="bot-editor-dialog" role="dialog" aria-modal="true" aria-labelledby="bot-editor-heading">
+      <header class="bot-detail-head">
+        <div>
+          <h3 id="bot-editor-heading">配置 Bot · 模型与功能</h3>
+          <div class="bot-detail-sub">为当前 Bot 独立设定模型、推理强度、核心能力与挂载插件，完全兼容 LobeChat JSON。</div>
+        </div>
+        <button class="ui-modal-close" type="button" data-bot-close aria-label="关闭">×</button>
+      </header>
+      <form id="bot-editor-form" class="bot-editor-body">
+        <div class="bot-global-card">
+          <div class="bot-global-row" id="bot-edit-global-row" role="checkbox" aria-checked="true" tabindex="0">
+            <div class="bot-global-copy">
+              <strong>所有任务可用（允许主模型自动调用）</strong>
+              <small>开启后，项目任务开启「团队协作」时主模型会按需自动委派此 Bot 并使用其专属模型执行。</small>
+            </div>
+            <button type="button" id="bot-edit-global-toggle" class="subview-toggle" role="switch" aria-checked="true" tabindex="-1"><span></span></button>
+          </div>
+          <div class="bot-global-when" id="bot-edit-when-wrap">
+            <label class="bot-field-label" for="bot-edit-when-to-use">自动调用触发场景（选填，供主模型判断何时委派）</label>
+            <input id="bot-edit-when-to-use" class="bot-field-input" type="text" placeholder="例如：完成代码修改后做安全与性能审查，或需要整理 Word/MD 文档时" />
+          </div>
+        </div>
+
+        <div class="bot-form-divider">模型与推理</div>
+        <div class="bot-form-row bot-form-row-2">
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-model">使用模型</label>
+            <select id="bot-edit-model" class="bot-field-select"></select>
+          </div>
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-project">工作区项目</label>
+            <select id="bot-edit-project" class="bot-field-select"></select>
+          </div>
+        </div>
+        <div class="bot-form-field">
+          <div class="bot-field-label">推理强度</div>
+          <div id="bot-edit-effort-seg" class="bot-effort-seg" role="group" aria-label="Bot 推理强度">
+            <button type="button" data-effort="">跟随默认</button>
+            <button type="button" data-effort="off">关闭</button>
+            <button type="button" data-effort="low">低</button>
+            <button type="button" data-effort="medium">中</button>
+            <button type="button" data-effort="high">高</button>
+          </div>
+        </div>
+
+        <div class="bot-form-divider">启用功能（Capabilities）</div>
+        <div id="bot-edit-capabilities" class="bot-cap-grid"></div>
+
+        <div class="bot-form-field">
+          <div class="bot-field-label">挂载 MCP 服务器与 Skill 技能</div>
+          <div id="bot-edit-plugins" class="bot-plugin-picker"></div>
+        </div>
+
+        <div class="bot-form-divider">角色设定与提示词（LobeChat 规范）</div>
+        <div class="bot-form-row bot-form-row-head">
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-avatar">图标</label>
+            <input id="bot-edit-avatar" class="bot-field-input bot-avatar-input" type="text" maxlength="4" value="🤖" />
+          </div>
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-title">Bot 名称</label>
+            <input id="bot-edit-title" class="bot-field-input" type="text" placeholder="例如：代码审查专家" required />
+          </div>
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-id">唯一标识</label>
+            <input id="bot-edit-id" class="bot-field-input bot-mono-input" type="text" placeholder="自动生成，如 code-reviewer" />
+          </div>
+        </div>
+        <div class="bot-form-row bot-form-row-2">
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-desc">简介</label>
+            <input id="bot-edit-desc" class="bot-field-input" type="text" placeholder="一句话说明这个 Bot 擅长做什么" />
+          </div>
+          <div class="bot-form-field">
+            <label class="bot-field-label" for="bot-edit-tags">标签（逗号分隔）</label>
+            <input id="bot-edit-tags" class="bot-field-input" type="text" placeholder="例如：编程, 代码审查" />
+          </div>
+        </div>
+        <div class="bot-form-field">
+          <label class="bot-field-label" for="bot-edit-prompt">系统提示词（config.systemRole）</label>
+          <textarea id="bot-edit-prompt" class="bot-textarea" rows="4" placeholder="描述角色定位、工作流程、输出规范与边界约束..." required></textarea>
+        </div>
+      </form>
+      <footer class="bot-detail-foot">
+        <div class="bot-detail-foot-left">
+          <button class="ui-btn-ghost" type="button" id="btn-bot-editor-export" hidden>导出 JSON</button>
+          <button class="ui-btn-ghost ui-btn-ghost-danger" type="button" id="btn-bot-editor-delete" hidden>删除 Bot</button>
+        </div>
+        <div class="bot-detail-foot-right">
+          <button class="ui-btn-ghost" type="button" data-bot-close>取消</button>
+          <button class="ui-btn-primary" type="submit" form="bot-editor-form" id="btn-bot-editor-save">保存配置</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  <!-- ══════════ LobeChat JSON 导入弹窗 ══════════ -->
+  <div id="bot-import-overlay" class="ui-modal-overlay bot-import-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-bot-close></div>
+    <section class="bot-import-dialog" role="dialog" aria-modal="true" aria-labelledby="bot-import-heading">
+      <header class="bot-detail-head">
+        <div>
+          <h3 id="bot-import-heading">导入 LobeChat Agent JSON</h3>
+          <div class="bot-detail-sub">支持标准 `lobe-chat-agents` 单文件 JSON 或 `agents` 批量数组。</div>
+        </div>
+        <button class="ui-modal-close" type="button" data-bot-close aria-label="关闭">×</button>
+      </header>
+      <div class="bot-import-body">
+        <div class="bot-import-actions-bar">
+          <label class="subview-secondary-btn bot-file-label">
+            <input id="bot-import-file" type="file" accept=".json,application/json" hidden />
+            <span>选择本地 .json 文件</span>
+          </label>
+          <button type="button" class="ui-link-btn" id="btn-bot-import-sample">填入示例 JSON</button>
+        </div>
+        <textarea id="bot-import-textarea" class="bot-textarea bot-json-textarea" rows="9" placeholder="粘贴 LobeChat Agent JSON..."></textarea>
+        <div id="bot-import-error" class="bot-import-error" hidden></div>
+      </div>
+      <footer class="bot-detail-foot">
+        <div class="bot-detail-foot-left"></div>
+        <div class="bot-detail-foot-right">
+          <button class="ui-btn-ghost" type="button" data-bot-close>取消</button>
+          <button class="ui-btn-primary" type="button" id="btn-bot-import-confirm">解析并导入</button>
+        </div>
+      </footer>
+    </section>
+  </div>
+
+  <!-- ══════════ 产物右键菜单（带几何三角安全区的打开方式 + 资源管理器定位） ══════════ -->
+  <div id="artifact-context-menu" class="artifact-context-menu" role="menu" aria-hidden="true">
+    <div class="ctx-file-head" id="artifact-ctx-filename"></div>
+    <button type="button" role="menuitem" data-artifact-action="open-default">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M7 4.2H4.6A1.6 1.6 0 0 0 3 5.8v7.6A1.6 1.6 0 0 0 4.6 15h7.6a1.6 1.6 0 0 0 1.6-1.6V11M10.2 3H15v4.8M14.8 3.2 8.4 9.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>使用默认软件打开</span>
+    </button>
+    <div class="ctx-submenu-wrap">
+      <button type="button" role="menuitem" data-artifact-action="open-with-menu" aria-haspopup="menu" aria-expanded="false">
+        <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="2.8" y="2.8" width="5.2" height="5.2" rx="1.2" stroke="currentColor" stroke-width="1.45"/><rect x="10" y="2.8" width="5.2" height="5.2" rx="1.2" stroke="currentColor" stroke-width="1.45"/><rect x="2.8" y="10" width="5.2" height="5.2" rx="1.2" stroke="currentColor" stroke-width="1.45"/><path d="M12.6 10.4v4.4M10.4 12.6h4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+        <span>打开方式</span>
+        <svg class="ctx-sub-arrow" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <div id="artifact-openwith-submenu" class="context-submenu" role="menu">
+        <div id="artifact-openwith-list"></div>
+        <div class="ctx-divider" role="separator"></div>
+        <button type="button" role="menuitem" data-artifact-action="open-with-system">选择电脑上的其他应用…</button>
+      </div>
+    </div>
+    <button type="button" role="menuitem" data-artifact-action="reveal-explorer">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M2.5 5.2A1.7 1.7 0 0 1 4.2 3.5h3l1.4 1.6h5.2a1.7 1.7 0 0 1 1.7 1.7v6a1.7 1.7 0 0 1-1.7 1.7H4.2a1.7 1.7 0 0 1-1.7-1.7v-7.6Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
+      <span>在资源管理器中打开</span>
+    </button>
+    <div class="ctx-divider" role="separator"></div>
+    <button type="button" role="menuitem" data-artifact-action="copy-path">
+      <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="6" y="6" width="8.5" height="9" rx="1.6" stroke="currentColor" stroke-width="1.45"/><path d="M12 6V4.6A1.6 1.6 0 0 0 10.4 3H5.1A1.6 1.6 0 0 0 3.5 4.6v6.8A1.6 1.6 0 0 0 5.1 13H6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
+      <span>复制文件路径</span>
+    </button>
+  </div>
+
+  <!-- ══════════ 缩略审查「查看全部」详情弹窗 ══════════ -->
+  <div id="mini-review-modal-overlay" class="ui-modal-overlay mini-review-modal-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-close-mr-modal></div>
+    <section class="mini-review-modal" role="dialog" aria-modal="true" aria-labelledby="mr-modal-title">
+      <header class="mr-modal-head">
+        <div>
+          <h3 id="mr-modal-title">审查总览</h3>
+          <p id="mr-modal-subtitle">当前对话的输出内容、子智能体与引用来源</p>
+        </div>
+        <button type="button" class="set-close" id="btn-close-mr-modal" data-close-mr-modal aria-label="关闭">×</button>
+      </header>
+      <div id="mr-modal-body" class="mr-modal-body"></div>
+    </section>
+  </div>
+
+  <div id="ui-toast" class="ui-toast" role="status" aria-live="polite" aria-hidden="true"></div>
+
+  <dialog id="quit-confirm" class="ui-confirm-dialog" role="alertdialog" aria-labelledby="quit-title" aria-describedby="quit-detail">
+    <div class="ui-confirm-head">
+      <span class="ui-confirm-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M12 3v9M6.4 6.5a8.5 8.5 0 1 0 11.2 0"/>
+        </svg>
+      </span>
+      <div class="ui-confirm-copy">
+        <h3 id="quit-title">还有任务在运行</h3>
+        <p id="quit-detail">退出将停止所有正在运行的任务。<span>如需在后台继续运行，请点“取消”后关闭窗口。</span></p>
+      </div>
+    </div>
+    <div class="ui-confirm-actions">
+      <button type="button" class="ui-btn-ghost" autofocus>取消</button>
+      <button type="button" class="ui-btn-danger">停止任务并退出</button>
+    </div>
+  </dialog>
+
+  <!-- ══════════ 自定义删除 / 警示确认弹窗 ══════════ -->
+  <div id="ui-confirm-overlay" class="ui-modal-overlay ui-confirm-overlay hidden" aria-hidden="true">
+    <div class="ui-modal-backdrop" data-ui-confirm-cancel></div>
+    <section class="ui-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="ui-confirm-title" aria-describedby="ui-confirm-desc">
+      <div class="ui-confirm-head">
+        <span class="ui-confirm-icon" id="ui-confirm-icon" aria-hidden="true"></span>
+        <div class="ui-confirm-copy">
+          <h3 id="ui-confirm-title">确认操作</h3>
+          <p id="ui-confirm-desc"></p>
+        </div>
+      </div>
+      <div class="ui-confirm-actions">
+        <button class="ui-btn-ghost" type="button" id="ui-confirm-cancel" data-ui-confirm-cancel>取消</button>
+        <button class="ui-btn-danger" type="button" id="ui-confirm-ok">确认删除</button>
+      </div>
+    </section>
   </div>
 
   <div id="tool-approval-overlay" class="tool-approval-overlay hidden" aria-hidden="true">
     <section class="tool-approval-dialog" role="dialog" aria-modal="true" aria-labelledby="tool-approval-title">
       <div class="tool-approval-kicker">需要确认</div><h3 id="tool-approval-title">允许工具执行？</h3>
       <p id="tool-approval-description"></p><pre id="tool-approval-args"></pre>
-      <div class="tool-approval-actions"><button id="btn-deny-tool" class="web-search-link" type="button">拒绝</button><button id="btn-approve-tool" class="api-key-save" type="button">允许执行</button></div>
+      <div class="tool-approval-actions"><button id="btn-defer-tool" class="web-search-link" type="button">稍后处理</button><button id="btn-deny-tool" class="web-search-link" type="button">拒绝</button><button id="btn-approve-tool" class="api-key-save" type="button">允许执行</button></div>
     </section>
   </div>
 
+  <script src="vendor/obsidian-prism/ripple-core.js"></script>
+  <script src="vendor/obsidian-prism/conv-aura.js"></script>
+  <script src="prism-effects.js"></script>
   <script type="module" src="renderer.js"></script>
 </body>
 </html>

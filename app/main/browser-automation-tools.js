@@ -7,9 +7,9 @@ function asToolResult(result) {
 
 /** Browser operations run in the renderer-owned webview through a narrow bridge. */
 export function createBrowserAutomationTools(runBrowserAutomation) {
-  const execute = async (action, payload = {}) => {
+  const execute = async (action, payload = {}, callId) => {
     if (typeof runBrowserAutomation !== "function") throw new Error("浏览器自动化工作区不可用");
-    return runBrowserAutomation(action, payload);
+    return runBrowserAutomation(action, payload, callId);
   };
   return [
     defineTool({
@@ -32,7 +32,7 @@ export function createBrowserAutomationTools(runBrowserAutomation) {
       label: "点击网页元素",
       description: "Click one element in the desktop browser workspace using a CSS selector.",
       parameters: Type.Object({ selector: Type.String({ description: "CSS selector for the target element" }) }),
-      execute: async (_id, params) => asToolResult(await execute("click", { selector: params.selector })),
+      execute: async (id, params) => asToolResult(await execute("click", { selector: params.selector }, id)),
     }),
     defineTool({
       name: "browser_type",
@@ -42,14 +42,14 @@ export function createBrowserAutomationTools(runBrowserAutomation) {
         selector: Type.String({ description: "CSS selector for the editable element" }),
         text: Type.String({ description: "Text to enter" }),
       }),
-      execute: async (_id, params) => asToolResult(await execute("type", params)),
+      execute: async (id, params) => asToolResult(await execute("type", { selector: params.selector, text: params.text }, id)),
     }),
     defineTool({
       name: "browser_scroll",
       label: "滚动浏览器页面",
       description: "Scroll the desktop browser workspace to the bottom of the current page.",
       parameters: Type.Object({}),
-      execute: async () => asToolResult(await execute("scroll")),
+      execute: async (id) => asToolResult(await execute("scroll", {}, id)),
     }),
   ];
 }

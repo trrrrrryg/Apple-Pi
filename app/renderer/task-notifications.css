@@ -1,0 +1,17 @@
+.task-notification-volume { gap: 12px; flex-wrap: wrap; }
+.task-notification-volume input { flex: 1; min-width: 90px; accent-color: var(--accent, #8c78d7); }
+.task-notification-island { position: fixed; z-index: 10000; top: 14px; left: 50%; max-width: min(90vw, 560px); padding: 11px 20px; border: 1px solid var(--border-color, #7776); border-radius: 18px; background: var(--bg-secondary, #25252c); color: var(--text-primary, #fff); box-shadow: 0 8px 28px #0004; cursor: pointer; font: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: translate(-50%, -18px) scale(.96); opacity: 0; }
+.task-notification-island.is-visible { opacity: 1; transform: translate(-50%, 0) scale(1); transition: transform 420ms cubic-bezier(.2,1.45,.4,1), opacity 180ms ease; }
+.task-notification-island:focus-visible { outline: 2px solid var(--accent, #a592ed); outline-offset: 3px; }
+.task-notification-island[hidden] { display:none; }
+.task-notification-island {
+  -webkit-app-region: no-drag;
+  top: 40px; display: flex; align-items: center; gap: 10px;
+  background: var(--bg-panel); color: var(--text); border-color: var(--border);
+}
+.task-notification-island strong { overflow: hidden; text-overflow: ellipsis; }
+.task-notification-island small { flex: none; font-size: 12px; }
+.task-notification-island.is-visible { animation: task-arrive .45s cubic-bezier(.2,1.38,.38,1); }
+@keyframes task-arrive { from { opacity: 0; transform: translate(-50%,-22px) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .task-notification-island.is-visible { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .task-notification-island.is-visible { transition: none; } }

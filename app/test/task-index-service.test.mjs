@@ -68,3 +68,21 @@ test("flush waits for the queued index write", async () => {
     await rm(root, { recursive: true, force: true });
   }
 });
+
+test('duplicate ids are repaired before first render, preferring the remaining valid file', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'pi-duplicate-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const store = new TaskIndexService(root);
+  await mkdir(store.sessionsRoot);
+  const files = ['missing.jsonl', 'valid.jsonl'].map(file => path.join(store.sessionsRoot, file));
+  await writeFile(files[1], '{}');
+  await store.save({ tasks: files.map(sessionFile => ({ id: 'one', sessionFile })), activeTaskId: 'one' });
+  const first = await store.load();
+  assert.equal(first.repairedCount, 1);
+  assert.deepEqual(first.tasks, [{ id: 'one', sessionFile: files[1] }]);
+  await writeFile(files[0], '{}');
+  const both = await store.load();
+  assert.equal(new Set(both.tasks.map(task => task.id)).size, 2);
+  await store.save({ tasks: [], projects: [] });
+  assert.equal((await store.load()).schemaVersion, 2);
+});

@@ -1,53 +1,93 @@
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, screen, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain as electronIpc, Menu, nativeImage, nativeTheme, screen, shell, Tray, Notification } from "electron";
+import { notifyTask } from './native-notify.js';
+import { BackgroundTray } from './background-tray.js';
+import { PurgeService, registerPurgeIpc } from './purge-service.js';
+import { createSearxngService } from './searxng-service.js';
+import { release } from "node:os";
+import dns from "node:dns";
+import net from "node:net";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { AgentService } from "./agent-service.js";
-import { acceptChangeFile, getChangeReview, revertChangeFile } from "./change-review-service.js";
+
+// Windows/代理环境下优先 IPv4 并收紧 Happy Eyeballs 超时，避免 IPv6 静默丢包拖慢建连 0.5~2s
+try { dns.setDefaultResultOrder("ipv4first"); } catch {}
+try { net.setDefaultAutoSelectFamilyAttemptTimeout?.(250); } catch {}
+import { registerWorkspaceIpc, localIpc } from './workspace-ipc.js';
+import { registerWindowMenu } from './window-menu.js';
+import { registerSessionIpc } from './session-ipc.js';
+import { registerFeatureIpc } from './feature-ipc.js';
+import { ProjectMemory } from './project-memory.js';
 import { TaskIndexService } from "./task-index-service.js";
+import { BotService } from "./bot-service.js";
+import { CuaOverlayManager } from "./cua-overlay.js";
+import { CuaService } from "./cua-service.js";
+import { TurnJournal } from './turn-journal.js';
 import { UpdateService } from "./updater.js";
-import { getEnvironmentStatus } from "./environment-service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const APP_ICON_PATH = path.join(__dirname, "..", "renderer", "assets", "app-icon-rounded.ico");
-const UPDATE_FEED_URL = "http://47.93.10.125/apple-pi/updates/";
+const APP_ICON_PATH = path.join(__dirname, "..", "renderer", "assets", "app-icon-rounded.ico")
+  .replace(`${path.sep}app.asar${path.sep}`, `${path.sep}app.asar.unpacked${path.sep}`);
+const stableBuild = app.getName() === "pi-desktop-agent-stable" || app.getName() === "苹果Pi 正式版";
+const rendererFile = path.join(__dirname, '..', 'renderer', 'index.html');
 
 let win = null;
 let agentService = null;
+let purgeService = null;
+let searxngService = null;
+let backgroundTray = null;
+let projectMemory;
 let updateService = null;
+let cuaOverlay = null;
+let cuaService = null;
 let displayZoomPreferences = {};
 let displayZoomTimer = null;
 let taskIndexService = null;
 const terminalProcesses = new Map();
 
+function hasActiveWork() {
+  return terminalProcesses.size > 0 || agentService?.activeBotRuns.size > 0 ||
+    [...(agentService?.runtimes.values() ?? [])].some(r => r.isBusy() || r.manualCompaction);
+}
+
 function sendToRenderer(channel, payload) {
+  if (channel === "agent:planUpdate" && payload?.taskId) {
+    const rt = agentService?.getRuntime(payload.taskId);
+    if (rt) {
+      try { agentService.turnJournal?.plan(rt,payload); }
+      catch (e) { console.warn("无法保存任务步骤",e.code); }
+    }
+  }
+  if (channel === "agent:event" && payload?.taskId) {
+    const rt = agentService?.getRuntime(payload.taskId);
+    if (rt) {
+      try { agentService.turnJournal?.event(rt, payload); }
+      catch (err) { console.warn('无法保存任务时间线',err.code); }
+    }
+  }
   if (win && !win.isDestroyed()) {
     win.webContents.send(channel, payload);
   }
 }
 
-// The sidebar index lives in Chromium local storage. Multiple Electron roots
-// sharing this profile can overwrite it, so keep one desktop instance active.
+// Only one process may update the profile's task index and project notes.
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 if (!hasSingleInstanceLock) {
   app.quit();
 } else {
   app.on("second-instance", () => {
     if (!win || win.isDestroyed()) return;
+    if (backgroundTray) return backgroundTray.restore();
     if (win.isMinimized()) win.restore();
     win.focus();
   });
 }
 
-function isExpectedAbort(error) {
-  return /request was aborted|operation was aborted|aborterror/i.test(String(error?.message ?? error ?? ""));
-}
-
 function getAppVersionInfo() {
   return {
     version: app.getVersion(),
-    channel: app.isPackaged ? "正式安装版" : "开发版",
+    channel: app.isPackaged ? (stableBuild ? "正式版" : "内部预览版") : "开发版",
   };
 }
 
@@ -73,12 +113,16 @@ function isAllowedBrowserUrl(value) {
 }
 
 async function resolveTerminalCwd(value) {
-  const fallback = app.getPath("documents");
-  const candidate = path.resolve(String(value || fallback));
+  if (value) {
+    const candidate = path.resolve(String(value));
+    try {
+      if ((await fs.stat(candidate)).isDirectory()) return candidate;
+    } catch { /* Fall back to the user's default directory. */ }
+  }
   try {
-    return (await fs.stat(candidate)).isDirectory() ? candidate : fallback;
+    return app.getPath("documents");
   } catch {
-    return fallback;
+    return app.getPath("home");
   }
 }
 
@@ -197,6 +241,9 @@ async function getAttachmentMetadata(filePath) {
     const image = nativeImage.createFromPath(filePath);
     if (!image.isEmpty()) {
       previewDataUrl = image.resize({ width: 96, height: 96, quality: "good" }).toDataURL();
+    } else if (stats.size <= 512 * 1024) {
+      const raw = await fs.readFile(filePath);
+      previewDataUrl = `data:${mimeType};base64,${raw.toString("base64")}`;
     }
   }
 
@@ -209,13 +256,14 @@ async function getAttachmentMetadata(filePath) {
   };
 }
 
+const windowBase = "#0d1117";
 function createWindow() {
   win = new BrowserWindow({
     width: 1280,
     height: 860,
-    minWidth: 900,
-    minHeight: 600,
-    backgroundColor: "#0d1117",
+    minWidth: 640,
+    minHeight: 540,
+    backgroundColor: windowBase,
     title: "苹果Pi",
     icon: APP_ICON_PATH,
     frame: false,
@@ -224,11 +272,12 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       webviewTag: true,
-      sandbox: false, // preload 需要 require，关闭 sandbox
+      sandbox: true,
     },
   });
 
   win.removeMenu();
+  backgroundTray?.bind(win);
   win.setMenuBarVisibility(false);
   // The application shell never needs to navigate away from its local renderer.
   win.webContents.on("will-navigate", (event) => event.preventDefault());
@@ -247,11 +296,7 @@ function createWindow() {
   });
   win.webContents.on("did-attach-webview", (_event, guestContents) => hardenBrowserGuest(guestContents));
 
-  win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
-
-  if (process.env.VITE_DEV_SERVER_URL) {
-    win.loadURL(process.env.VITE_DEV_SERVER_URL);
-  }
+  win.loadFile(rendererFile);
 
   const sendMaximizedState = (isMaximized) => {
     if (!win || win.isDestroyed()) return;
@@ -266,292 +311,87 @@ function createWindow() {
   win.on("move", () => scheduleDisplayZoom(win));
 
   win.on("closed", () => {
+    cuaOverlay?.hide();
     win = null;
+    if (backgroundTray && !completingQuit && !updateService?.isInstallRequested()) app.quit();
   });
 }
 
 function setupIpc() {
+  const ipcMain = localIpc(electronIpc, () => win?.webContents, rendererFile);
+  ipcMain.handle("notification:task", (_event, payload) => notifyTask(Notification, () => win, payload));
+  registerPurgeIpc(ipcMain, purgeService, dialog, () => win);
   const send = sendToRenderer;
 
   const browserAutomationRequests = new Map();
-  const runBrowserAutomation = (action, payload = {}) => new Promise((resolve, reject) => {
+  const runBrowserAutomation = (action, payload = {}, taskId) => new Promise((resolve, reject) => {
     const requestId = `browser-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const timeoutId = setTimeout(() => {
       browserAutomationRequests.delete(requestId);
       reject(new Error("浏览器自动化请求超时"));
     }, 30000);
     browserAutomationRequests.set(requestId, { resolve, reject, timeoutId });
-    send("browser:automationRequest", { requestId, action, payload });
+    send("browser:automationRequest", { requestId, action, payload, taskId });
   });
-  agentService = new AgentService(send, runBrowserAutomation);
-
-  ipcMain.handle("tasks:loadIndex", async () => taskIndexService.load());
-  ipcMain.handle("tasks:saveIndex", async (_event, index) => taskIndexService.save(index));
-  ipcMain.handle("tasks:recoverMissingSessions", async () => taskIndexService.recoverMissingSessions());
-
-  ipcMain.handle("agent:createSession", async (_e, opts) => {
-    await agentService.createSession(opts);
-    return { ok: true, ...agentService.getSessionInfo() };
+  projectMemory = new ProjectMemory(app.getPath('userData'));
+  const botService = new BotService({ dataDir: app.getPath("userData") });
+  cuaOverlay = new CuaOverlayManager({
+    onEmergencyStop: () => {
+      cuaService?.abortActiveActions();
+      const ownerTaskId = agentService?.cuaOwner?.taskId ?? null;
+      if (ownerTaskId) {
+        void agentService.abort(ownerTaskId).catch(() => {});
+      }
+      send("cua:state", { active: false, taskId: null, stoppedByUser: true });
+    },
   });
-
-  ipcMain.handle("agent:deleteSessionFile", async (_e, { sessionFile }) => {
-    return agentService.deleteSessionFile(sessionFile);
-  });
-  ipcMain.handle("agent:restoreDeletedSessionFile", async (_e, { trashPath, sessionFile }) => {
-    return agentService.restoreDeletedSessionFile(trashPath, sessionFile);
-  });
-
-  ipcMain.handle("dialog:selectProjectFolder", async () => {
-    const result = await dialog.showOpenDialog(win, {
-      title: "选择项目文件夹",
-      properties: ["openDirectory", "createDirectory"],
+  cuaService = new CuaService({ overlay: cuaOverlay });
+  let loading;
+  const handleAgent = (name, handler) => ipcMain.handle(name, async (event, ...args) => {
+    const frame = event.senderFrame;
+    loading ??= import('./agent-service.js').then(({ AgentService }) => {
+      if (completingQuit) throw new Error('应用正在关闭');
+      agentService = new AgentService(send, runBrowserAutomation, {
+        purgeService,
+        searxngService,
+        botService,
+        cuaService,
+        cuaOverlay,
+        lazyAutomationTools: true,
+      });
+      agentService.turnJournal = new TurnJournal(app.getPath("userData"));
+      agentService.projectMemory = projectMemory;
+      return agentService;
     });
-    return result.canceled ? null : result.filePaths[0] ?? null;
+    const service = await loading;
+    if (completingQuit || !win || event.sender !== win.webContents || frame !== event.sender.mainFrame) {
+      throw new Error('窗口已切换，请重试');
+    }
+    return handler(service, event, ...args);
   });
 
-  ipcMain.handle("dialog:selectAttachments", async () => {
-    const result = await dialog.showOpenDialog(win, {
-      title: "选择附件",
-      properties: ["openFile", "multiSelections"],
-    });
-    if (result.canceled) return [];
-    const attachments = await Promise.all(result.filePaths.map((filePath) => getAttachmentMetadata(filePath)));
-    return attachments.filter(Boolean);
-  });
+  const getWindow = () => win;
+  registerSessionIpc({ ipcMain, handleAgent, taskIndexService, getWindow, getAttachmentMetadata,
+    send, runTerminalCommand, stopTerminalCommand, getAppVersionInfo });
+  registerFeatureIpc({ ipcMain, handleAgent, botService, cuaOverlay, cuaService, getLoadedAgentService: () => agentService,
+    browserAutomationRequests, getWindow, imageFromPngDataUrl, searxngService, isQuitting: () => completingQuit });
+  registerWorkspaceIpc(ipcMain, { projectMemory, getActiveRuntime: () => agentService?.getActiveRuntime() });
 
-  ipcMain.handle("agent:prompt", async (_e, { text, filePaths }) => {
-    // 不 await 完整 prompt（可能很长），立即返回，事件流推送进度
-    agentService.prompt(text, filePaths).catch((err) => {
-      // A user-triggered stop rejects the pending prompt by design. The final
-      // idle state is sent separately, so it must not become a chat error.
-      if (!isExpectedAbort(err)) send("agent:error", String(err?.message ?? err));
-    });
-    return { ok: true };
-  });
+  updateService.registerIpc(ipcMain);
 
-  ipcMain.handle("agent:abort", async () => {
-    await agentService.abort();
-    return { ok: true };
+  ipcMain.handle("window:acrylic", (_, requested) => {
+    if (process.platform !== "win32" || Number(release().split(".")[2]) < 22621) return false;
+    const enable = requested === true && !nativeTheme.prefersReducedTransparency &&
+      !nativeTheme.shouldUseHighContrastColors;
+    try {
+      win.setBackgroundMaterial(enable ? "acrylic" : "none");
+      win.setBackgroundColor(enable ? "#00000000" : windowBase);
+      return enable;
+    } catch {
+      win.setBackgroundColor(windowBase);
+      return false;
+    }
   });
-
-  ipcMain.handle("agent:continue", async () => {
-    agentService.continue().catch((err) => {
-      send("agent:error", String(err?.message ?? err));
-    });
-    return { ok: true };
-  });
-
-  ipcMain.handle("agent:getState", async () => {
-    return agentService.getState();
-  });
-
-  ipcMain.handle("agent:getHistory", async () => {
-    return agentService.getHistory();
-  });
-  ipcMain.handle("agent:getHistoryForSession", async (_event, { sessionFile } = {}) => {
-    return agentService.getHistoryForSessionFile(sessionFile);
-  });
-
-  ipcMain.handle("agent:getConversationInfo", async () => agentService.getConversationInfo());
-  ipcMain.handle("terminal:run", (event, payload) => runTerminalCommand(event, payload));
-  ipcMain.handle("terminal:stop", (_event, { requestId } = {}) => stopTerminalCommand(requestId));
-  ipcMain.handle("app:getVersion", async () => getAppVersionInfo());
-  ipcMain.handle("app:getEnvironmentStatus", async () => getEnvironmentStatus({
-    appVersion: app.getVersion(),
-    appPath: app.getAppPath(),
-  }));
-  ipcMain.handle("agent:compactConversation", async () => agentService.compactConversation());
-  ipcMain.handle("agent:copyConversation", async (_event, { scope } = {}) => {
-    clipboard.writeText(agentService.getConversationText(scope));
-    return { ok: true };
-  });
-  ipcMain.handle("agent:exportConversation", async (_event, { format, title } = {}) => {
-    const exported = agentService.getConversationExport(format);
-    const extension = exported.format === "json" ? "json" : "md";
-    const baseName = String(title || "Pi 对话").replace(/[\\/:*?\"<>|]/g, "_").trim().slice(0, 80) || "Pi 对话";
-    const result = await dialog.showSaveDialog(win, {
-      title: "导出对话",
-      defaultPath: `${baseName}.${extension}`,
-      filters: [{ name: exported.format === "json" ? "JSON 文件" : "Markdown 文件", extensions: [extension] }],
-    });
-    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-    await fs.writeFile(result.filePath, exported.content, "utf8");
-    return { ok: true, filePath: result.filePath };
-  });
-
-  // 持久化某厂商的 API Key 到主进程 auth.json（渲染进程不接触明文）
-  ipcMain.handle("agent:saveApiKey", async (_e, { providerId, apiKey }) => {
-    return agentService.saveApiKey(providerId, apiKey);
-  });
-
-  // 列出已配置密钥的厂商 id（不含明文，用于模型选择器过滤）
-  ipcMain.handle("agent:listConfiguredProviders", async () => {
-    return agentService.listConfiguredProviders();
-  });
-
-  ipcMain.handle("agent:loginOpenAICodex", async () => agentService.loginOpenAICodex());
-  ipcMain.handle("agent:submitOpenAICodexCallback", async (_e, { value } = {}) => {
-    return agentService.submitOpenAICodexCallback(value);
-  });
-  ipcMain.handle("agent:cancelOpenAICodexLogin", async () => agentService.cancelOpenAICodexLogin());
-
-  ipcMain.handle("agent:listCustomProviders", async () => {
-    return agentService.listCustomProviders();
-  });
-
-  ipcMain.handle("agent:fetchCustomProviderModels", async (_e, provider) => {
-    return agentService.fetchCustomProviderModels(provider);
-  });
-
-  ipcMain.handle("agent:createCustomProvider", async (_e, provider) => {
-    return agentService.createCustomProvider(provider);
-  });
-
-  ipcMain.handle("agent:deleteCustomProvider", async (_e, { providerId }) => {
-    return agentService.deleteCustomProvider(providerId);
-  });
-
-  ipcMain.handle("agent:getModelMultimodalCapabilities", async () => {
-    return agentService.getModelMultimodalCapabilities();
-  });
-
-  ipcMain.handle("agent:setModelMultimodal", async (_e, { providerId, modelId, enabled }) => {
-    return agentService.setModelMultimodal(providerId, modelId, enabled);
-  });
-
-  ipcMain.handle("agent:setProviderMultimodal", async (_e, { providerId, enabled }) => {
-    return agentService.setProviderMultimodal(providerId, enabled);
-  });
-
-  ipcMain.handle("agent:getModelContextWindowSettings", async () => {
-    return agentService.getModelContextWindowSettings();
-  });
-
-  ipcMain.handle("agent:setModelContextWindow", async (_e, { providerId, modelId, oneMillion }) => {
-    return agentService.setModelContextWindow(providerId, modelId, oneMillion);
-  });
-
-  ipcMain.handle("search:getTavilySettings", async () => {
-    return agentService.getTavilySearchSettings();
-  });
-
-  ipcMain.handle("search:saveTavilyApiKey", async (_e, { apiKey }) => {
-    return agentService.saveTavilyApiKey(apiKey);
-  });
-
-  ipcMain.handle("search:openTavilyDashboard", async () => {
-    await shell.openExternal("https://app.tavily.com/home");
-    return { ok: true };
-  });
-
-  ipcMain.handle("agent:getMermaidDiagramSettings", async () => {
-    return agentService.getMermaidDiagramSettings();
-  });
-
-  ipcMain.handle("agent:setMermaidDiagramEnabled", async (_e, { enabled }) => {
-    return agentService.setMermaidDiagramEnabled(enabled);
-  });
-
-  ipcMain.handle("diagram:copyPng", async (_e, { dataUrl }) => {
-    clipboard.writeImage(imageFromPngDataUrl(dataUrl));
-    return { ok: true };
-  });
-
-  ipcMain.handle("diagram:savePng", async (_e, { dataUrl, title } = {}) => {
-    const image = imageFromPngDataUrl(dataUrl);
-    const baseName = String(title || "Mermaid 图表").replace(/[\\/:*?"<>|]/g, "_").trim().slice(0, 80) || "Mermaid 图表";
-    const result = await dialog.showSaveDialog(win, {
-      title: "保存图表图片",
-      defaultPath: `${baseName}.png`,
-      filters: [{ name: "PNG 图片", extensions: ["png"] }],
-    });
-    if (result.canceled || !result.filePath) return { ok: false, canceled: true };
-    await fs.writeFile(result.filePath, image.toPNG());
-    return { ok: true, filePath: result.filePath };
-  });
-
-  ipcMain.handle("integrations:getImportPreview", async (_e, { force = false } = {}) => {
-    return agentService.getIntegrationImportPreview(force);
-  });
-
-  ipcMain.handle("integrations:importCandidates", async (_e, { selectedSources } = {}) => {
-    return agentService.importIntegrationCandidates(selectedSources);
-  });
-
-  ipcMain.handle("integrations:dismissImport", async () => {
-    await agentService.dismissIntegrationImport();
-    return { ok: true };
-  });
-
-  ipcMain.handle("integrations:list", async () => {
-    return agentService.getIntegrations();
-  });
-
-  ipcMain.handle("integrations:getHealth", async () => {
-    return agentService.getMcpHealth();
-  });
-
-  ipcMain.handle("integrations:setEnabled", async (_e, { kind, id, enabled }) => {
-    return agentService.setIntegrationEnabled(kind, id, enabled);
-  });
-
-  // 记录当前模型选择（"provider/model"），下次 createSession 生效
-  ipcMain.handle("agent:setModel", async (_e, { modelRef }) => {
-    return agentService.setCurrentModel(modelRef);
-  });
-
-  ipcMain.handle("agent:getThinkingOptions", async () => {
-    return agentService.getThinkingOptions();
-  });
-
-  ipcMain.handle("agent:setThinkingLevel", async (_e, { level }) => {
-    return agentService.setThinkingLevel(level);
-  });
-
-  ipcMain.handle("agent:getExecutionMode", async () => agentService.getExecutionMode());
-  ipcMain.handle("agent:setExecutionMode", async (_e, { mode }) => agentService.setExecutionMode(mode));
-  ipcMain.handle("agent:getPlanPolicy", async () => agentService.getPlanPolicy());
-  ipcMain.handle("agent:setPlanPolicy", async (_e, { policy }) => agentService.setPlanPolicy(policy));
-  ipcMain.handle("agent:resolveToolApproval", async (_e, { approvalId, approved }) => {
-    return agentService.resolveToolApproval(approvalId, approved === true);
-  });
-  ipcMain.handle("agent:openProjectFile", async (_e, { reference }) => {
-    return agentService.openProjectFileReference(reference);
-  });
-
-  ipcMain.handle("browser:openExternal", async (_e, { url }) => {
-    const parsed = new URL(String(url ?? ""));
-    if (!/^https?:$/.test(parsed.protocol)) throw new Error("仅支持打开 HTTP 或 HTTPS 地址");
-    await shell.openExternal(parsed.toString());
-    return { ok: true };
-  });
-
-  ipcMain.handle("browser:automationResult", async (_e, { requestId, result, error } = {}) => {
-    const pending = browserAutomationRequests.get(requestId);
-    if (!pending) return { ok: false, stale: true };
-    browserAutomationRequests.delete(requestId);
-    clearTimeout(pending.timeoutId);
-    if (error) pending.reject(new Error(String(error)));
-    else pending.resolve(result);
-    return { ok: true };
-  });
-
-  ipcMain.handle("localModels:detect", async () => agentService.detectLocalModels());
-  ipcMain.handle("localModels:connect", async (_e, { runtime }) => agentService.connectLocalRuntime(runtime));
-
-  const reviewCwd = (requestedCwd) => agentService.getSessionInfo().cwd || requestedCwd || process.cwd();
-  ipcMain.handle("changes:getReview", async (_e, { cwd } = {}) => getChangeReview(reviewCwd(cwd)));
-  ipcMain.handle("changes:acceptFile", async (_e, { cwd, filePath } = {}) => acceptChangeFile(reviewCwd(cwd), filePath));
-  ipcMain.handle("changes:revertFile", async (_e, { cwd, filePath } = {}) => revertChangeFile(reviewCwd(cwd), filePath));
-
-  // ---- 自动更新 ----
-  ipcMain.handle("updater:check", async () => updateService?.checkForUpdates() ?? { enabled: false });
-  ipcMain.handle("updater:download", async () => updateService?.downloadUpdate());
-  ipcMain.handle("updater:install", async () => updateService?.quitAndInstall());
-  ipcMain.handle("updater:getStatus", async () => updateService?.getStatus() ?? { enabled: false });
-  ipcMain.handle("updater:getPreferences", async () => updateService?.getPreferences() ?? { notificationsDisabled: false });
-  ipcMain.handle("updater:setNotificationsDisabled", async (_e, { disabled }) => updateService?.setNotificationsDisabled(disabled));
-
   ipcMain.handle("window:minimize", (event) => {
     BrowserWindow.fromWebContents(event.sender)?.minimize();
   });
@@ -566,6 +406,11 @@ function setupIpc() {
 
   ipcMain.handle("window:close", (event) => {
     BrowserWindow.fromWebContents(event.sender)?.close();
+  });
+  ipcMain.handle('window:getCloseToTray', () => backgroundTray?.enabled ?? null);
+  ipcMain.handle('window:setCloseToTray', (_event, enabled) => {
+    if (!backgroundTray) throw Error('当前平台不支持后台运行');
+    return backgroundTray.setEnabled(enabled);
   });
 
   ipcMain.handle("window:isMaximized", (event) => {
@@ -588,65 +433,42 @@ function setupIpc() {
     return { ...getDisplayZoomInfo(targetWindow), zoom: nextZoom };
   });
 
-  ipcMain.handle("window:openMenu", (event, menuName, position = {}) => {
-    const targetWindow = BrowserWindow.fromWebContents(event.sender);
-    if (!targetWindow) return;
-
-    const sendMenuAction = (action) => targetWindow.webContents.send("window:menuAction", action);
-    const templates = {
-      file: [
-        { label: "新建任务", click: () => sendMenuAction("new-task") },
-        { type: "separator" },
-        { label: "关闭窗口", role: "close" },
-      ],
-      edit: [
-        { role: "undo" }, { role: "redo" }, { type: "separator" },
-        { role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" },
-      ],
-      view: [
-        { label: "重新加载", role: "reload" },
-        { label: "强制重新加载", role: "forceReload" },
-        { type: "separator" },
-        { label: "切换全屏", role: "togglefullscreen" },
-      ],
-      window: [
-        { role: "minimize" },
-        {
-          label: targetWindow.isMaximized() ? "还原窗口" : "最大化窗口",
-          click: () => targetWindow.isMaximized() ? targetWindow.unmaximize() : targetWindow.maximize(),
-        },
-        { type: "separator" },
-        { role: "close" },
-      ],
-    };
-    const template = templates[menuName];
-    if (!template) return;
-
-    const x = Number.isFinite(position.x) ? Math.max(0, Math.round(position.x)) : 0;
-    const y = Number.isFinite(position.y) ? Math.max(0, Math.round(position.y)) : 34;
-    Menu.buildFromTemplate(template).popup({ window: targetWindow, x, y });
-  });
+  registerWindowMenu(ipcMain, backgroundTray);
 }
 
 app.whenReady().then(async () => {
-  app.setAppUserModelId("com.applepi.desktop");
+  if (!hasSingleInstanceLock) return;
+  app.setAppUserModelId(stableBuild ? "com.applepi.desktop.stable" : "com.applepi.desktop");
   await loadDisplayZoomPreferences();
   taskIndexService = new TaskIndexService(app.getPath("userData"));
+  updateService = new UpdateService(sendToRenderer, { isBusy: () => hasActiveWork() || agentService?.pendingApprovals?.size > 0 });
+  if (process.platform === 'win32') {
+    backgroundTray = new BackgroundTray({
+      Tray, Menu, dialog, dataDir:app.getPath('userData'), icon:APP_ICON_PATH,
+      title:'苹果Pi（' + getAppVersionInfo().channel + '）', isBusy:hasActiveWork,
+      hasApproval:() => agentService?.pendingApprovals?.size > 0,
+      isInstalling:() => updateService.isInstallRequested(), quit:() => app.quit(),
+    });
+    await backgroundTray.load();
+  }
+  purgeService = new PurgeService({ dataDir: app.getPath("userData"), notify: () => sendToRenderer('purge:changed', {}) });
+  searxngService = createSearxngService({ dataDir: app.getPath('userData'), openExternal: (url) => shell.openExternal(url) });
   setupIpc();
   screen.on("display-metrics-changed", () => scheduleDisplayZoom(win));
-
-  // 自动更新初始化失败不能阻断窗口创建
-  try {
-    updateService = new UpdateService(sendToRenderer, { feedUrl: UPDATE_FEED_URL });
-    await updateService.init();
-  } catch (error) {
-    console.error("[main] 更新服务初始化失败：", error?.message ?? error);
-  }
-
   createWindow();
+  if (purgeService.autoStart) {
+    void purgeService.start().then(() => sendToRenderer('purge:changed', {}))
+      .catch(error => console.warn('[Purge]', error.message));
+  }
+  if (searxngService.autoStart) {
+    void searxngService.start().catch(error => console.warn('[SearXNG]', error.message));
+  }
+  void updateService.init().catch(error => console.error('[main] 更新初始化失败', error.message));
 
   app.on("activate", () => {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    if (completingQuit) return;
+    if (!win || win.isDestroyed()) createWindow();
+    else backgroundTray?.restore();
   });
 });
 
@@ -665,17 +487,24 @@ function waitForShutdownCleanup(cleanup, timeoutMs) {
   ]);
 }
 
+app.once("quit", () => updateService?.onFinalQuit());
+
 app.on("before-quit", (event) => {
   if (completingQuit) return;
   event.preventDefault();
   completingQuit = true;
+  if (agentService?.turnJournal) agentService.turnJournal.closing = true;
+  cuaOverlay?.dispose();
+  cuaService?.dispose();
   const installingUpdate = updateService?.isInstallRequested() === true;
   // MCP transports can occasionally stall while closing. An updater installer
   // cannot replace the application until this process exits, so update exits
   // only wait for the durable task index and use a short, bounded cleanup.
-  const cleanup = installingUpdate
-    ? Promise.all([taskIndexService?.flush()])
-    : Promise.all([agentService?.dispose(), taskIndexService?.flush()]);
+  const agentCleanup = (async () => {
+    try { if (!installingUpdate) await agentService?.dispose(); }
+    finally { await agentService?.turnJournal?.flush(); }
+  })();
+  const cleanup = Promise.allSettled([backgroundTray?.beginQuit(), taskIndexService?.flush(), projectMemory?.writes, updateService?.pendingSave, agentCleanup, searxngService?.dispose()]);
   const timeoutMs = installingUpdate ? UPDATE_QUIT_CLEANUP_TIMEOUT_MS : NORMAL_QUIT_CLEANUP_TIMEOUT_MS;
   void waitForShutdownCleanup(cleanup, timeoutMs).catch((error) => {
     console.error("Unable to flush application state before exit:", error);

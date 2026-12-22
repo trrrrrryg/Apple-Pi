@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>苹果Pi CUA 跑马灯提示</title>
+<style>
+  @property --marquee-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: transparent;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .cua-frame {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0;
+    animation: frameIn 240ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes frameIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  /* 柔和向内扩散的光晕跑马灯 */
+  .marquee-glow {
+    position: fixed;
+    inset: 0;
+    padding: 14px;
+    background: conic-gradient(
+      from var(--marquee-angle),
+      #38bdf8 0deg,
+      #6366f1 72deg,
+      #a855f7 136deg,
+      #f43f5e 196deg,
+      #f59e0b 256deg,
+      #10b981 308deg,
+      #38bdf8 360deg
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    filter: blur(14px);
+    opacity: 0.72;
+    animation: spinMarquee 3.4s linear infinite;
+  }
+
+  /* 屏幕最外沿清晰流光边框 */
+  .marquee-rim {
+    position: fixed;
+    inset: 0;
+    padding: 5px;
+    background: conic-gradient(
+      from var(--marquee-angle),
+      #38bdf8 0deg,
+      #818cf8 70deg,
+      #c084fc 130deg,
+      #fb7185 190deg,
+      #fbbf24 250deg,
+      #34d399 305deg,
+      #38bdf8 360deg
+    );
+    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0.96;
+    animation: spinMarquee 3.4s linear infinite;
+  }
+
+  /* 四角脉冲呼吸护角 */
+  .corner {
+    position: fixed;
+    width: 28px;
+    height: 28px;
+    border-color: rgba(255, 255, 255, 0.82);
+    border-style: solid;
+    border-width: 0;
+    filter: drop-shadow(0 0 8px rgba(99, 102, 241, 0.8));
+    animation: cornerBreath 1.8s ease-in-out infinite alternate;
+  }
+  .corner.tl { top: 8px; left: 8px; border-top-width: 2.5px; border-left-width: 2.5px; border-top-left-radius: 8px; }
+  .corner.tr { top: 8px; right: 8px; border-top-width: 2.5px; border-right-width: 2.5px; border-top-right-radius: 8px; }
+  .corner.bl { bottom: 8px; left: 8px; border-bottom-width: 2.5px; border-left-width: 2.5px; border-bottom-left-radius: 8px; }
+  .corner.br { bottom: 8px; right: 8px; border-bottom-width: 2.5px; border-right-width: 2.5px; border-bottom-right-radius: 8px; }
+
+  @keyframes spinMarquee {
+    to { --marquee-angle: 360deg; }
+  }
+  @keyframes cornerBreath {
+    from { opacity: 0.48; }
+    to { opacity: 0.95; }
+  }
+
+  /* 点击 / 移动动作位置实时波纹提示 */
+  .pulse-layer {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+  }
+  .action-ripple {
+    position: fixed;
+    width: 46px;
+    height: 46px;
+    margin-left: -23px;
+    margin-top: -23px;
+    border-radius: 50%;
+    border: 2.5px solid #38bdf8;
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.7), inset 0 0 10px rgba(129, 140, 248, 0.55);
+    transform: scale(0.35);
+    opacity: 1;
+    animation: rippleOut 580ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .action-ripple.move {
+    width: 28px;
+    height: 28px;
+    margin-left: -14px;
+    margin-top: -14px;
+    border-color: #a855f7;
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.65);
+  }
+  @keyframes rippleOut {
+    0% { transform: scale(0.35); opacity: 0.95; }
+    100% { transform: scale(1.65); opacity: 0; }
+  }
+</style>
+</head>
+<body>
+  <div class="cua-frame">
+    <div class="marquee-glow"></div>
+    <div class="marquee-rim"></div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div id="pulse-layer" class="pulse-layer"></div>
+  </div>
+  <script>
+    const pulseLayer = document.getElementById("pulse-layer");
+    window.cuaOverlayBridge?.onPulse?.((pulse) => {
+      if (!pulse || typeof pulse.normX !== "number" || typeof pulse.normY !== "number") return;
+      const el = document.createElement("div");
+      el.className = pulse.kind === "move" ? "action-ripple move" : "action-ripple";
+      el.style.left = `${Math.max(0, Math.min(1, pulse.normX)) * 100}%`;
+      el.style.top = `${Math.max(0, Math.min(1, pulse.normY)) * 100}%`;
+      pulseLayer.appendChild(el);
+      setTimeout(() => el.remove(), 650);
+    });
+  </script>
+</body>
+</html>

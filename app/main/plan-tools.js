@@ -4,6 +4,9 @@ import { Type } from "typebox";
 const MAX_ITEMS = 8;
 const MAX_TEXT_LENGTH = 160;
 const MAX_EVIDENCE_LENGTH = 500;
+const taskTitle = Type.Optional(Type.String({
+  description: "用用户的语言概括本轮整体目标，建议 6 到 18 字，例如「安装并配置 SmsWorkbench」。不含路径、命令、隐私信息或完成状态。",
+}));
 
 function newId(prefix) {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
@@ -55,19 +58,21 @@ export function createPlanTools(emitUpdate) {
       description: "Create a structured plan when the user explicitly asks for one or the application requires planning for a substantial task. This tool does not modify project files.",
       promptSnippet: "plan_create - 创建可追踪的执行计划",
       promptGuidelines: [
+        "创建或重排计划时，用 taskTitle 给整个任务起简短具体的名称，突出操作对象和目标。",
         "当用户明确要求计划，或应用要求先规划时，使用 plan_create 创建 2 到 8 项计划；它可在任意执行权限下安全调用。",
         "每项必须是可独立验证的动作，不要把多个结果塞进同一项。",
         "简单任务不要创建计划。",
       ],
       executionMode: "serial",
       parameters: Type.Object({
+        taskTitle,
         items: Type.Array(Type.Object({
           text: Type.String({ minLength: 1, maxLength: MAX_TEXT_LENGTH, description: "A short, actionable, independently verifiable task" }),
         }), { minItems: 2, maxItems: MAX_ITEMS }),
       }),
       execute: async (toolCallId, params) => {
         const plan = createStructuredPlan(params.items);
-        emit({ action: "create", plan, toolCallId });
+        emit({ action: "create", plan, toolCallId, taskTitle: params.taskTitle });
         return asResult({ ok: true, planId: plan.id, items: plan.items.map(({ id, text }) => ({ id, text })) });
       },
     }),
@@ -111,6 +116,7 @@ export function createPlanTools(emitUpdate) {
       ],
       executionMode: "serial",
       parameters: Type.Object({
+        taskTitle,
         planId: Type.String({ minLength: 1, maxLength: 120 }),
         reason: Type.String({ minLength: 1, maxLength: MAX_EVIDENCE_LENGTH }),
         items: Type.Array(Type.Object({
@@ -120,7 +126,7 @@ export function createPlanTools(emitUpdate) {
       execute: async (toolCallId, params) => {
         const items = normalizePlanItems(params.items);
         if (items.length < 2) throw new Error("重新规划至少需要两项不同的可执行任务");
-        emit({ action: "replan", planId: params.planId, items, reason: params.reason.trim(), toolCallId, updatedAt: Date.now() });
+        emit({ action: "replan", planId: params.planId, items, reason: params.reason.trim(), toolCallId, taskTitle: params.taskTitle, updatedAt: Date.now() });
         return asResult({ ok: true, planId: params.planId, action: "replan", items });
       },
     }),

@@ -12,7 +12,13 @@ function normalizeMessageHistory(messages, transformUserText = (text) => text) {
       for (const part of Array.isArray(message.content) ? message.content : []) {
         if (part?.type === "thinking" && part.thinking) entries.push({ role: "thinking", text: part.thinking });
         else if (part?.type === "toolCall") entries.push({ id: part.id || `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, role: "toolCall", name: part.name, args: part.arguments ?? {} });
-        else if (part?.type === "text" && part.text) entries.push({ role: "assistant", text: part.text, usage: message.usage ?? null });
+        else if (part?.type === "text" && part.text) entries.push({ role: "assistant", text: part.text });
+      }
+      // Usage belongs to the whole SDK reply, even for tool-only and empty replies.
+      if (!entries.length && (message.usage || message.stopReason)) entries.push({ role: "usage" });
+      if (entries.length) {
+        entries[0].usage = message.usage ?? null;
+        if (message.stopReason) entries[0].stopReason = message.stopReason;
       }
       return entries;
     }
@@ -24,6 +30,7 @@ function normalizeMessageHistory(messages, transformUserText = (text) => text) {
         name: message.toolName ?? "tool",
         result: text,
         isError: message.isError ?? false,
+        ...(typeof message.applePiExecuted === "boolean" ? { applePiExecuted: message.applePiExecuted } : {}),
       }];
     }
     return [];

@@ -1,0 +1,122 @@
+.set-pane[data-pane="models"] {
+  container: model-pane / inline-size;
+  min-width: 0; padding: 0 22px 18px; scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+#provider-list {
+  --ms-focus: color-mix(in srgb, var(--prism-tint) 80%, var(--text));
+  --ms-tint: color-mix(in srgb, var(--prism-tint) 9%, var(--prism-surface, var(--bg)));
+  min-width: 0; gap: 0; color: var(--text); font-size: 13px;
+}
+#provider-list [hidden] { display: none !important; }
+#provider-list :is(input, select, button) { font: inherit; min-width: 0; }
+#provider-list button { cursor: pointer; }
+#provider-list button:disabled { cursor: wait; opacity: .6; }
+#provider-list button:focus-visible { outline: 2px solid var(--ms-focus); outline-offset: -2px; }
+#provider-list :is(input:not([type="checkbox"]), select) {
+  width: 100%; height: 34px; font-size: 12.5px; font-weight: 450; color: var(--text);
+  background: var(--bg); border: 1px solid var(--border-strong); padding: 0 10px; border-radius: 7px;
+}
+#provider-list input::placeholder { color: var(--text-faint); }
+#provider-list :is(input:not([type="checkbox"]), select):focus { outline: 0; border-color: var(--ms-focus); box-shadow: 0 0 0 2px var(--ms-tint); }
+#provider-list input[type="checkbox"] { accent-color: var(--ms-focus); }
+/* Keep the toolbar on the panel's material without scrolling rows behind it. */
+.set-pane[data-pane="models"]:not(.hidden):has([data-subpane="cloud"]:not(.hidden) .ms-results) {
+  display: flex; flex-direction: column; overflow: hidden; min-height: 0;
+}
+.set-pane[data-pane="models"]:has(.ms-results) > .set-subtabs {
+  align-self: flex-start; flex-shrink: 0;
+}
+[data-subpane="cloud"]:has(.ms-results), #provider-list:has(.ms-results) {
+  display: flex; flex-direction: column; min-height: 0; flex: 1;
+}
+.ms-results {
+  min-height: 0; overflow-y: auto; scrollbar-width: thin;
+}
+.ms-toolbar {
+  display: flex; align-items: center; gap: 10px; padding: 16px 0 12px;
+  flex-shrink: 0; background: transparent;
+}
+.ms-search { position: relative; flex: 1; min-width: 0; }
+.ms-search svg { position: absolute; inset: 9px auto auto 10px; color: var(--text-dim); pointer-events: none; }
+#provider-list .ms-search input { padding-left: 33px; background: transparent; border-color: var(--border); }
+#provider-list :is(.ms-primary, .ms-manage, .ms-back) {
+  border-radius: 7px; font-size: 12px; font-weight: 550; padding: 0 12px;
+  white-space: nowrap; height: 34px; border: 1px solid transparent; flex-shrink: 0;
+}
+.ms-primary { background: var(--accent-btn); color: var(--on-accent); }
+.ms-primary:hover { background: var(--accent-btn-hover); }
+#provider-list :is(.ms-manage, .ms-back) { border-color: var(--border); color: var(--text); background: var(--bg); height: 28px; padding: 0 9px; }
+#provider-list :is(.ms-manage, .ms-back):hover { color: var(--ms-focus); border-color: var(--ms-focus); }
+.ms-group { margin-bottom: 14px; }
+.ms-group h4 { display: flex; align-items: center; gap: 7px; color: var(--text-dim); font-size: 12px; font-weight: 600; margin: 4px 1px 8px; }
+.ms-total { font-variant-numeric: tabular-nums; font-weight: 500; color: var(--text-faint); }
+.ms-rows { border: 1px solid var(--border); border-radius: 11px; overflow: clip; }
+.ms-provider:not([hidden]) ~ .ms-provider { border-top: 1px solid var(--border); }
+.ms-row, .ms-row button[data-action="toggle"] {
+  display: flex; gap: 10px; align-items: center; min-width: 0;
+}
+.ms-row { padding: 0 7px 0 12px; }
+.ms-row:hover, .ms-provider.expanded .ms-row { background: var(--bg-soft); }
+.ms-row button[data-action="toggle"] { text-align: left; color: inherit; min-height: 45px; background: none; border: 0; padding: 0; }
+.ms-row button:first-child { flex: 1; }
+.ms-row img, .ms-monogram { width: 24px; height: 24px; padding: 3px; object-fit: contain; flex: none; border-radius: 6px; background: #fafbfc; }
+.ms-provider:is([data-provider-id="moonshotai-cn"], [data-provider-id="kimi-coding"]) img { background: #182231; }
+.ms-monogram { display: grid; place-items: center; background: var(--ms-tint); color: var(--ms-focus); font-size: 14px; font-weight: 700; }
+.ms-name, .ms-meta { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ms-name { font-weight: 600; max-width: 53%; }
+.ms-active { display: flex; align-items: center; gap: 5px; flex: none; font-size: 11px; color: var(--ms-focus); }
+.ms-active::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.ms-meta { margin-left: auto; color: var(--text-dim); font-size: 11.5px; max-width: 52%; }
+.ms-row:has(.ms-manage) .ms-meta { flex: none; }
+.ms-row .ms-chevron { justify-content: center; width: 24px; color: var(--text-dim); }
+.ms-provider.expanded .ms-chevron svg { transform: rotate(90deg); }
+.ms-row .provider-enable-switch input:checked + span { background: var(--ms-focus); }
+.ms-connection { background: var(--bg-soft); padding: 4px 13px 13px; }
+.ms-key { display: flex; align-items: end; gap: 8px; }
+.ms-key label, .ms-fields > label { display: grid; gap: 5px; flex: 1; min-width: 0; color: var(--text-dim); font-size: 12px; font-weight: 550; }
+.ms-connection-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; font-size: 11.5px; color: var(--text-dim); overflow-wrap: anywhere; }
+.ms-connection-footer button, .ms-empty button { flex: none; padding: 4px; background: none; border: 0; color: var(--danger); }
+.ms-connection-footer button:hover, .ms-empty button:hover { text-decoration: underline; }
+.ms-empty { padding: 48px 0; text-align: center; color: var(--text-dim); }
+.ms-empty button { color: var(--ms-focus); }
+.ms-feedback:not(:empty), .ms-error:not(:empty) { color: var(--ms-focus); font-size: 12px; padding: 5px 0 9px; overflow-wrap: anywhere; }
+.ms-error:not(:empty) { color: var(--danger); }
+.ms-create header, .ms-create footer { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 10px; }
+.ms-create h4 { font-size: 14px; margin: 0 auto 0 0; }
+.ms-create footer { justify-content: space-between; }
+.ms-create p { margin: 0 0 10px; font-size: 12px; color: var(--text-dim); }
+.ms-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; padding: 5px 0 15px; border-bottom: 1px solid var(--border); }
+.ms-fields > :nth-child(n+3) { grid-column: 1 / -1; }
+.ms-address > div { display: flex; align-items: center; justify-content: space-between; color: var(--text-dim); font-size: 12px; margin-bottom: 5px; }
+.ms-address label, .ms-draft label, .ms-options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ms-options { max-height: 145px; overflow-y: auto; padding: 5px; font-size: 12px; scrollbar-width: thin; }
+.ms-options label { padding: 6px; border-radius: 5px; }
+.ms-options label:hover { background: var(--bg-soft); }
+.ms-options label:has(input:checked) { background: var(--ms-tint); }
+.ms-options span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ms-options small { margin-left: auto; color: var(--text-dim); }
+.ms-drafts { margin-top: 10px; }
+.ms-columns, .ms-draft { display: grid; align-items: center; grid-template-columns: minmax(0,1.25fr) minmax(0,1fr) 54px 32px 32px 22px; gap: 6px; font-size: 11.5px; color: var(--text-dim); margin-bottom: 6px; }
+.ms-draft label { justify-content: center; min-height: 28px; }
+.ms-draft label span { display: none; }
+.ms-columns span:nth-child(n+3), .ms-draft output { text-align: center; }
+#provider-list .ms-draft button { color: var(--text-dim); background: none; border: none; font-size: 18px; }
+#provider-list .ms-draft button:hover { color: var(--danger); }
+@container model-pane (max-width: 460px) {
+  .ms-row, .ms-row button[data-action="toggle"] { gap: 6px; }
+  .ms-row { padding-left: 7px; }
+  .ms-row .ms-meta, .ms-columns { display: none; }
+  .ms-name { max-width: none; }
+  .ms-active { font-size: 0; gap: 0; }
+  .ms-fields { grid-template-columns: minmax(0,1fr); }
+  .ms-draft { grid-template-columns: 1fr 1fr 1fr 22px; padding: 7px 0; border-bottom: 1px solid var(--border); }
+  .ms-draft > input { grid-column: span 2; }
+  .ms-draft label span { display: inline; }
+}
+@media (max-width: 690px) {
+  .settings-modal:has(.set-pane[data-pane="models"]:not(.hidden)) .set-nav { width: 112px; padding: 10px 5px; }
+  .set-pane[data-pane="models"] { padding-inline: 10px; }
+  .ms-toolbar { gap: 6px; }
+  .ms-toolbar .ms-primary { padding-inline: 8px; }
+}

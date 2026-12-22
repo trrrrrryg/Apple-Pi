@@ -1,13 +1,16 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { serialWrite } from "./write-lane.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { defineTool } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
+import { sortToolsByName } from "./prompt-optimization.js";
 
 // Opening a conversation must not wait indefinitely for an unavailable MCP.
 // Slow servers can still be retried later from the MCP health panel.
 const MCP_CONNECT_TIMEOUT_MS = 2500;
+const MCP_TOOL_CALL_TIMEOUT_MS = 60_000;
 
 function safeToolName(serverName, toolName) {
   return `mcp_${serverName}_${toolName}`.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 96);
@@ -40,12 +43,14 @@ export class McpRuntime {
     this.connections = new Map();
     this.connecting = new Map();
     this.toolDefinitions = [];
+    this.toolServerIds = new Map();
   }
 
   async closeAll() {
     const active = [...this.connections.values()];
     this.connections.clear();
     this.toolDefinitions = [];
+    this.toolServerIds.clear();
     await Promise.allSettled(active.map(async ({ client, transport }) => {
       await client.close().catch(() => {});
       await transport.close().catch(() => {});
@@ -133,7 +138,8 @@ export class McpRuntime {
   }
 
   async createTools(servers) {
-    const neededIds = new Set((servers || []).map((s) => s.id));
+    const sortedServers = [...(servers || [])].sort((left, right) => String(left?.id ?? "").localeCompare(String(right?.id ?? "")));
+    const neededIds = new Set(sortedServers.map((s) => s.id));
     // 关闭不再需要的连接
     for (const [id, connection] of this.connections.entries()) {
       if (!neededIds.has(id)) {
@@ -143,40 +149,78 @@ export class McpRuntime {
       }
     }
 
-    const results = await Promise.allSettled(servers.map((server) => this._connect(server)));
+    const results = await Promise.allSettled(sortedServers.map((server) => this._connect(server)));
     const definitions = [];
     const runtime = this;
     for (const result of results) {
       if (result.status !== "fulfilled") continue;
       const connection = result.value;
-      for (const tool of connection.tools) {
+      for (const tool of [...connection.tools].sort((left, right) => String(left?.name ?? "").localeCompare(String(right?.name ?? "")))) {
         const name = safeToolName(connection.server.name, tool.name);
         const toolName = tool.name;
         const serverName = connection.server.name;
         const serverId = connection.server.id;
-        definitions.push(defineTool({
+        const definition = defineTool({
           name,
           label: `${serverName}: ${toolName}`,
           description: tool.description || `Call ${toolName} from the ${serverName} MCP server.`,
           parameters: Type.Unsafe(tool.inputSchema ?? { type: "object", properties: {} }),
           executionMode: "parallel",
-          execute: async (_id, params) => {
+          execute: async (_id, params, signal) => {
+            if (signal?.aborted) throw new Error("MCP 工具调用已停止");
             const conn = runtime.connections.get(serverId);
             if (!conn) throw new Error(`MCP server ${serverName} 未连接`);
-            const response = await conn.client.callTool({ name: toolName, arguments: params });
-            const text = resultToText(response);
-            if (response?.isError) throw new Error(text);
-            return { content: [{ type: "text", text }], details: { server: serverName, tool: toolName } };
+            const controller = new AbortController();
+            const stopped = Promise.withResolvers();
+            const stop = (error) => {
+              stopped.reject(error);
+              controller.abort(error);
+            };
+            const onAbort = () => stop(new Error("MCP 工具调用已停止"));
+            signal?.addEventListener("abort", onAbort, { once: true });
+            let timeoutId;
+            try {
+              const call = () => {
+                timeoutId = setTimeout(() => stop(new Error(`MCP 工具 ${serverName}:${toolName} 执行超时，已中止调用。`)), MCP_TOOL_CALL_TIMEOUT_MS);
+                return conn.client.callTool(
+                  { name: toolName, arguments: params },
+                  undefined,
+                  { timeout: MCP_TOOL_CALL_TIMEOUT_MS, signal: controller.signal },
+                );
+              };
+              // The caller may stop waiting before the transport settles. Keep
+              // the write barrier tied to the underlying call in that case.
+              const pending = tool.annotations?.readOnlyHint === true
+                ? call() : serialWrite(call, null, controller.signal);
+              const response = await Promise.race([pending, stopped.promise]);
+              const text = resultToText(response);
+              if (response?.isError) throw new Error(text);
+              return { content: [{ type: "text", text }], details: { server: serverName, tool: toolName } };
+            } finally {
+              if (timeoutId) clearTimeout(timeoutId);
+              signal?.removeEventListener("abort", onAbort);
+            }
           },
-        }));
+        });
+        // This is host-only metadata. Pi ignores unknown tool fields, while the
+        // desktop host uses it to turn a selected MCP server into a real tool
+        // allowlist rather than a prompt-only label.
+        definition.__applePiMcpServerId = serverId;
+        definitions.push(definition);
       }
     }
-    this.toolDefinitions = definitions;
+    this.toolDefinitions = sortToolsByName(definitions);
+    this.toolServerIds = new Map(this.toolDefinitions.map((tool) => [tool.name, tool.__applePiMcpServerId]).filter(([, serverId]) => typeof serverId === "string"));
     const unavailable = results.filter((result) => result.status === "rejected");
     if (unavailable.length) {
       console.warn(`[McpRuntime] ${unavailable.length} MCP server(s) were unavailable while opening the session.`);
     }
-    return definitions;
+    return this.toolDefinitions;
+  }
+
+  /** Return the MCP server ID that owns each generated Pi tool name. */
+  getToolServerIds() {
+    return new Map(this.toolServerIds);
   }
 
   async getHealth(servers) {

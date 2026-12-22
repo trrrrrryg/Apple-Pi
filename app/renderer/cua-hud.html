@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<title>苹果Pi 电脑操控状态栏</title>
+<style>
+  @property --pill-angle {
+    syntax: "<angle>";
+    initial-value: 0deg;
+    inherits: false;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: transparent;
+    font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    user-select: none;
+  }
+
+  .hud-shell {
+    position: relative;
+    padding: 1.5px;
+    border-radius: 999px;
+    background: conic-gradient(
+      from var(--pill-angle),
+      #38bdf8, #818cf8, #c084fc, #fb7185, #fbbf24, #34d399, #38bdf8
+    );
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), 0 0 20px rgba(99, 102, 241, 0.28);
+    animation: spinPill 3.4s linear infinite, hudIn 220ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    max-width: calc(100vw - 12px);
+  }
+  @keyframes spinPill { to { --pill-angle: 360deg; } }
+  @keyframes hudIn {
+    from { opacity: 0; transform: translateY(-8px) scale(0.96); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+  }
+
+  .hud-pill {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 40px;
+    padding: 0 8px 0 14px;
+    border-radius: 999px;
+    background: rgba(15, 19, 28, 0.92);
+    color: #f8fafc;
+  }
+
+  .beacon {
+    width: 9px;
+    height: 9px;
+    flex: 0 0 9px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 10px #38bdf8, 0 0 18px rgba(129, 140, 248, 0.8);
+    animation: beaconPulse 1.15s ease-in-out infinite alternate;
+  }
+  @keyframes beaconPulse {
+    from { transform: scale(0.85); opacity: 0.72; }
+    to { transform: scale(1.2); opacity: 1; }
+  }
+
+  .hud-text {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+    flex: 1;
+    white-space: nowrap;
+  }
+  .hud-title {
+    font-size: 12.5px;
+    font-weight: 650;
+    letter-spacing: 0.01em;
+    color: #ffffff;
+    flex-shrink: 0;
+  }
+  .hud-sep {
+    color: rgba(148, 163, 184, 0.5);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+  .hud-status {
+    font-size: 12px;
+    color: #cbd5e1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 190px;
+  }
+
+  .btn-stop {
+    height: 28px;
+    padding: 0 11px;
+    border: none;
+    border-radius: 999px;
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    color: #fff;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: filter 120ms ease, transform 120ms ease;
+  }
+  .btn-stop:hover { filter: brightness(1.1); }
+  .btn-stop:active { transform: scale(0.96); }
+  .btn-stop-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 1.5px;
+    background: #fff;
+  }
+</style>
+</head>
+<body>
+  <div class="hud-shell">
+    <div class="hud-pill" role="status" aria-live="polite">
+      <span class="beacon" aria-hidden="true"></span>
+      <div class="hud-text">
+        <span id="hud-title" class="hud-title">苹果Pi 正在操控你的电脑</span>
+        <span class="hud-sep">·</span>
+        <span id="hud-status" class="hud-status">准备中…</span>
+      </div>
+      <button id="btn-stop" class="btn-stop" type="button" title="紧急停止电脑操控 (Alt+Shift+Esc)">
+        <span class="btn-stop-dot" aria-hidden="true"></span>
+        <span>停止</span>
+      </button>
+    </div>
+  </div>
+  <script>
+    const titleEl = document.getElementById("hud-title");
+    const statusEl = document.getElementById("hud-status");
+    const btnStop = document.getElementById("btn-stop");
+
+    btnStop.addEventListener("click", () => {
+      window.cuaOverlayBridge?.stop?.();
+    });
+
+    window.cuaOverlayBridge?.onStatus?.((payload) => {
+      if (!payload) return;
+      if (payload.title) titleEl.textContent = String(payload.title);
+      if (payload.statusText !== undefined) statusEl.textContent = String(payload.statusText || "正在执行…");
+    });
+  </script>
+</body>
+</html>

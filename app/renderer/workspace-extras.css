@@ -1,0 +1,31 @@
+.project-notes {
+  margin: auto;
+  width: min(520px, 90vw); max-height: 85vh; padding: 22px;
+  color: var(--text); background: var(--bg); border: 1px solid var(--border);
+  border-radius: 16px; box-shadow: 0 16px 64px #0002; overflow: auto;
+}
+.project-notes::backdrop { background: #10182855; }
+.project-notes form { display: grid; gap: 10px; font-size: 14px; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.project-notes h2 { font-size: 18px; margin: 0 0 4px; }
+.project-notes strong, .project-notes small { overflow-wrap: anywhere; }
+.project-notes small, .project-notes output { font-size: 12px; color: var(--text-dim); line-height: 1.6; }
+.project-notes textarea { font: inherit; resize: vertical; padding: 12px; min-height: 6em; }
+.project-notes :is(button,textarea), .review-undo button {
+  background: var(--bg-soft); color: var(--text); border: 1px solid var(--border); border-radius: 8px;
+}
+.project-notes button, .review-undo button { cursor: pointer; padding: 7px 14px; font-size: 13px; }
+.project-notes footer, .notes-options, .review-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-content: flex-end; }
+.notes-options, .review-undo { justify-content: space-between; }
+.project-notes [role=status], .review-failure { font-size: 13px; color: var(--danger); overflow-wrap: anywhere; }
+.project-notes :focus-visible, .change-review-list button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.project-notes :disabled, .change-review-list button:disabled { opacity: .55; cursor: default; }
+.review-undo { font-size: 12px; overflow-wrap: anywhere; padding: 8px; color: var(--text-dim); }
+.change-review-file-head { flex-wrap: wrap; }
+.change-review-list .change-review-file-name { overflow-wrap: anywhere; white-space: normal; }
+.change-review-file summary { cursor: pointer; padding: 8px 12px; font-size: 12px; color: var(--text-dim); }
+.change-review-status button { margin-inline-start: 8px; cursor: pointer; font: inherit; background: transparent; border: none; color: var(--text); text-decoration: underline; }
+@media (max-height: 630px) {
+  .project-notes { padding: 16px; max-height: 94vh; }
+  .project-notes textarea { height: 24vh; }
+  .project-notes form { gap: 7px; }
+}

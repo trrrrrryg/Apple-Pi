@@ -1,0 +1,39 @@
+#purge-body { display:flex; flex-direction:column; gap:14px; padding-bottom:24px; }
+.purge-card { padding:20px; border:1px solid var(--prism-line); border-radius:14px; background:var(--prism-surface); }
+.purge-card h3 { margin:0 0 8px; font-size:15px; }
+.purge-card p { margin:0; color:inherit; font-size:12px; line-height:1.5; }
+.purge-heading, .purge-row { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.purge-actions { display:flex; gap:8px; flex-wrap:wrap; }
+.purge-row { padding-top:15px; margin-top:15px; border-top:1px solid rgba(128,128,128,.18); }
+.purge-row strong { font-size:13px; }
+.purge-row p { margin-top:4px; }
+.purge-row .subview-toggle { flex-shrink:0; }
+.purge-dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:#999; margin-right:6px; }
+.purge-dot.online { background:#38a879; }
+.purge-current { font-size:15px !important; color:inherit !important; }
+.purge-current span { color:color-mix(in srgb, currentColor 84%, transparent); font-size:12px; margin-left:8px; }
+.purge-notice, .purge-alert { color:var(--text) !important; margin-top:8px !important; }
+#purge-search { box-sizing:border-box; width:100%; margin:14px 0 8px; padding:9px 10px; border:1px solid rgba(128,128,128,.3); border-radius:8px; background:transparent; color:inherit; }
+.purge-list { display:flex; flex-direction:column; max-height:260px; overflow:auto; }
+.purge-persona { display:flex; align-items:center; justify-content:space-between; gap:12px; text-align:left; padding:11px; border:0; border-radius:8px; background:transparent; color:inherit; cursor:pointer; }
+.purge-persona.selected { background:rgba(128,128,128,.14); }
+.purge-persona small { display:block; color:color-mix(in srgb, currentColor 84%, transparent); margin-top:4px; }
+.purge-targets { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; font-size:12px; }
+.purge-targets span { padding:6px 9px; border-radius:8px; background:rgba(128,128,128,.1); }
+#purge-body button:focus-visible, #purge-search:focus-visible { outline:2px solid #568fdf; outline-offset:2px; }
+#purge-body button:disabled { opacity:.5; cursor:default; }
+@media (max-width:700px) { .purge-heading { align-items:flex-start; flex-direction:column; } .purge-card { padding:16px; } }
+#workspace:has(> #workspace-purge-view:not(.hidden)) > .workspace-top-actions { display:none; }
+#purge-body { overflow-wrap:anywhere; }
+#purge-body[aria-busy="true"] button { pointer-events:none; cursor:progress; }
+#purge-body .purge-card :is(p:not(.purge-current),small,.purge-current span) { color:color-mix(in srgb, currentColor 86%, transparent); }
+#purge-body .purge-persona { flex:none; font-size:13px; line-height:1.5; }
+#purge-body .purge-persona > :last-child { flex:none; font-size:12px; }
+#purge-body .purge-persona:hover { background:color-mix(in srgb,currentColor 8%, transparent); }
+#purge-body .purge-persona small { font-size:12px; }
+#purge-search::placeholder { color:color-mix(in srgb,currentColor 78%,transparent); }
+.purge-heading { flex-wrap:wrap; }
+.purge-alert { background:var(--prism-surface); padding:10px 14px; border-radius:12px; }
+#workspace-purge-view .workspace-subview-head { align-items:center; }
+#workspace-purge-view .workspace-subview-head p { color:var(--text); opacity:.85; }
+

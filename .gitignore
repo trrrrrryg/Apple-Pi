@@ -32,6 +32,13 @@ Thumbs.db
 # Historical copies; source files are tracked instead
 *.bak
 *.bak.*
+*.bak.[0-9]
+
+# Accidental root-level scratch / drive upload leftovers
+guess_number.py
+guess_number_game.py
+run_*.py
+.tmp.driveupload/
 
 # Local screenshot rejected during README capture
 app/scripts/apple-pi-1.4.2-workbench.png
@@ -43,3 +50,15 @@ app/scripts/apple-pi-1.4.2-workbench.png
 # Local review output generated for GitHub presentation assets
 docs/github-assets/screenshots/
 docs/github-assets/.render-tools/
+
+# Local profiles, signing identities and development captures
+*.dpapi
+*.p12
+*.p8
+.npmrc
+custom-providers.json
+task-index.json
+auth.json
+.mimosa/
+verification/
+theme-preview/

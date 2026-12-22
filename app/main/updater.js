@@ -1,18 +1,19 @@
 /**
  * UpdateService —— 软件自动更新服务
  *
- * 基于 electron-updater + 自定义 HTTP 服务器 (generic provider)。
+ * 正式整合包验证内置发布公钥签名。其他渠道仍使用签名的 HTTPS 更新源。
  * 仅在正式安装版 (app.isPackaged) 下启用，开发版跳过所有更新逻辑。
  *
- * 策略：启动时自动检查 → 用户确认 → 下载 → 退出时安装
+ * 策略：启动时自动检查 → 用户确认 → 下载 → 空闲时确认安装
  */
 import { createRequire } from "node:module";
 import { app, dialog } from "electron";
 import fs from "node:fs/promises";
 import path from "node:path";
+import policy from './update-policy.cjs';
 
 const require = createRequire(import.meta.url);
-const { autoUpdater } = require("electron-updater");
+import { GithubUpdater, releasesUrl } from './github-update.js';
 
 const STARTUP_CHECK_DELAY_MS = 3000;
 const PREFERENCES_FILE = "update-preferences.json";
@@ -46,15 +47,25 @@ const MANDATORY_UPDATE_MARKER = /\[必要更新\]|#必要更新#/;
 
 /**
  * @param {(channel: string, payload: unknown) => void} sendToRenderer
- * @param {{ feedUrl?: string }} [opts]
+ * @param {{ isBusy?: () => boolean }} [opts]
  */
 export class UpdateService {
   constructor(sendToRenderer, opts = {}) {
     this.sendToRenderer = sendToRenderer;
-    this.feedUrl = opts.feedUrl ?? null;
+    this.feedUrl = null;
+    this.isBusy = opts.isBusy ?? (() => false);
+    this.downloadReady = false;
+    this.installOnQuit = false;
+    this.releaseNotes = '';
+    this.releaseDate = null;
+    this.progress = null;
+    this.error = null;
+    this.downloading = false;
+    this.githubOptions = opts.githubOptions;
     this._enabled = false;
     this._disabledReason = null;
     this._checking = false;
+    this.checked = false;
     this._latestVersion = null;
     this._latestIsMandatory = false;
     this._notificationsDisabled = false;
@@ -62,6 +73,15 @@ export class UpdateService {
     this._installPromptOpen = false;
     this._installRequested = false;
     this._prefsLoaded = false;
+  }
+
+  registerIpc(ipc) {
+    ipc.handle('updater:check', () => this.checkForUpdates());
+    ipc.handle('updater:download', () => this.downloadUpdate());
+    ipc.handle('updater:install', (_, mode) => mode === 'on-quit' ? this.deferInstall() : this.quitAndInstall());
+    ipc.handle('updater:getStatus', async () => { await this.initializing; return this.getStatus(); });
+    ipc.handle('updater:getPreferences', async () => { await this.initializing; return this.getPreferences(); });
+    ipc.handle('updater:setNotificationsDisabled', (_, { disabled }) => this.setNotificationsDisabled(disabled));
   }
 
   _preferencesPath() {
@@ -87,15 +107,17 @@ export class UpdateService {
   /** 持久化更新偏好 */
   async _savePreferences() {
     const targetPath = this._preferencesPath();
-    await fs.mkdir(path.dirname(targetPath), { recursive: true });
-    await fs.writeFile(
-      targetPath,
-      JSON.stringify({
+    const tmp = `${targetPath}.${process.pid}.tmp`;
+    const write = async () => {
+      await fs.mkdir(path.dirname(targetPath), { recursive: true });
+      await fs.writeFile(tmp, JSON.stringify({
         notificationsDisabled: this._notificationsDisabled,
         pendingUpdateVersion: this._pendingUpdateVersion,
-      }, null, 2),
-      "utf8"
-    );
+      }, null, 2), 'utf8');
+      await fs.rename(tmp, targetPath);
+    };
+    this.pendingSave = (this.pendingSave || Promise.resolve()).catch(() => {}).then(write);
+    return this.pendingSave;
   }
 
   /** 判断是否为必要更新 */
@@ -111,62 +133,54 @@ export class UpdateService {
    * 初始化自动更新服务。
    * - 开发版 (!app.isPackaged) 直接跳过
    * - 安装版注册事件监听，启动后延迟自动检查
-   * - 若未显式传入 feedUrl，electron-updater 自动从 package.json 的 build.publish 读取
-   * @param {{ feedUrl?: string }} [opts]
+   * - 与 NSIS 签名校验共用同一份打包配置
    */
-  async init(opts = {}) {
+  init() {
+    return this.initializing ??= this._initialize();
+  }
+
+  async _initialize() {
     if (!app.isPackaged) {
-      this._disabledReason = "development build";
+      this._disabledReason = "开发版不检查自动更新";
       console.log("[UpdateService] 开发版，跳过自动更新。");
       return;
     }
 
     try {
-      let feedUrl = opts.feedUrl ?? this.feedUrl;
-      this._enabled = true;
-      this._disabledReason = null;
-
       await this._loadPreferences();
-      if (this._pendingUpdateVersion && !isNewerVersion(this._pendingUpdateVersion, app.getVersion())) {
+      const pkg = require('../package.json');
+      const publicKey = pkg.name === 'pi-desktop-agent-stable' && pkg.applePiChannel === 'stable' && pkg.applePiUpdateKey;
+      if (publicKey || this.githubOptions) {
+        this.feedUrl = releasesUrl;
+        this.backend = new GithubUpdater({
+          current:app.getVersion(), publicKey,
+          directory:path.join(app.getPath('userData'),'verified-updates'),
+          request:(url, options) => require('electron').net.fetch(url, options),
+          ...this.githubOptions,
+        });
+      } else {
+        await fs.access(path.join(process.resourcesPath, 'app-update.yml'));
+        this.backend = require('electron-updater').autoUpdater;
+        this.feedUrl = policy.trustedFeed(await this.backend.configOnDisk.value);
+      }
+      if (this._pendingUpdateVersion) {
+        // A previous process's preference is not proof that this updater has a verified installer.
         this._pendingUpdateVersion = null;
         await this._savePreferences();
       }
 
       // 配置 autoUpdater
-      autoUpdater.autoDownload = false;
-      autoUpdater.autoInstallOnAppQuit = true;
-      autoUpdater.allowDowngrade = false;
+      this.backend.autoDownload = false;
+      this.backend.autoInstallOnAppQuit = false;
+      this.backend.allowDowngrade = false;
 
-      // 如果未显式传入 feedUrl，开发目录可从 package.json 读取 publish 配置。
-      // Electron Builder 会在正式安装包的 resources/app-update.yml 中保存同一配置，
-      // 但会从 resources/app/package.json 移除 build 字段。此时不要禁用更新，
-      // 交由 electron-updater 按标准方式读取 app-update.yml。
-      if (!feedUrl) {
-        try {
-          const pkgPath = path.join(app.getAppPath(), "package.json");
-          const pkg = JSON.parse(await fs.readFile(pkgPath, "utf8"));
-          const publishUrl = pkg?.build?.publish?.url;
-          if (publishUrl && typeof publishUrl === "string") {
-            feedUrl = publishUrl;
-          }
-        } catch (err) {
-          console.warn("[UpdateService] 无法读取打包配置中的更新地址：", err?.message ?? err);
-        }
-      }
-
-      if (feedUrl) {
-        this.feedUrl = feedUrl;
-        autoUpdater.setFeedURL(feedUrl);
-      }
-
+      this._enabled = true;
+      this._disabledReason = null;
       this._registerEvents();
 
       setTimeout(() => {
-        if (this._pendingUpdateVersion && isNewerVersion(this._pendingUpdateVersion, app.getVersion())) {
-          void this._promptForDownloadedUpdate(this._pendingUpdateVersion);
-        }
         this.checkForUpdates().catch(() => {});
-      }, STARTUP_CHECK_DELAY_MS);
+      }, STARTUP_CHECK_DELAY_MS).unref();
 
       console.log("[UpdateService] 已初始化" +
         (this.feedUrl ? `，更新地址：${this.feedUrl}` : "（使用打包内 app-update.yml 配置）") +
@@ -174,18 +188,19 @@ export class UpdateService {
     } catch (error) {
       console.error("[UpdateService] 初始化失败，已禁用自动更新：", error?.message ?? error);
       this._enabled = false;
-      this._disabledReason = String(error?.message ?? error);
+      this._disabledReason = error.code === 'ENOENT' ? '此安装包未配置已签名的自动更新源' : String(error?.message ?? error);
     }
   }
 
   /** 注册 autoUpdater 事件监听，通过 sendToRenderer 转发到渲染进程 */
   _registerEvents() {
-    autoUpdater.on("checking-for-update", () => {
+    this.backend.on("checking-for-update", () => {
+      this.error = null;
       this._checking = true;
       this.sendToRenderer("updater:checking", {});
     });
 
-    autoUpdater.on("update-available", (info) => {
+    this.backend.on("update-available", (info) => {
       this._checking = false;
       const version = info.version ?? null;
       if (!isNewerVersion(version, app.getVersion())) {
@@ -196,10 +211,12 @@ export class UpdateService {
         return;
       }
       this._latestVersion = version;
+      this.releaseNotes = info.releaseNotes || "";
+      this.releaseDate = info.releaseDate || null;
       const isMandatory = this._isMandatoryUpdate(info.releaseNotes ?? info.releaseName ?? "");
       this._latestIsMandatory = isMandatory;
 
-      // 非必要更新 + 用户关闭了通知 → 静默处理，不弹出通知条
+      // 关闭通知时，设置页仍可通过 getStatus 读取更新详情。
       if (!isMandatory && this._notificationsDisabled) {
         console.log("[UpdateService] 发现更新 v" + (info.version ?? "?") + "，但通知已关闭（非必要更新），静默跳过。");
         return;
@@ -213,14 +230,18 @@ export class UpdateService {
       });
     });
 
-    autoUpdater.on("update-not-available", () => {
+    this.backend.on("update-not-available", () => {
+      this.checked = true;
+      this.releaseNotes = "";
+      this.releaseDate = null;
       this._checking = false;
       this._latestVersion = null;
       this._latestIsMandatory = false;
       this.sendToRenderer("updater:not-available", {});
     });
 
-    autoUpdater.on("download-progress", (progress) => {
+    this.backend.on("download-progress", (progress) => {
+      this.progress = progress;
       this.sendToRenderer("updater:download-progress", {
         percent: progress.percent ?? 0,
         bytesPerSecond: progress.bytesPerSecond ?? 0,
@@ -229,7 +250,7 @@ export class UpdateService {
       });
     });
 
-    autoUpdater.on("update-downloaded", (info) => {
+    this.backend.on("update-downloaded", (info) => {
       const version = info.version ?? this._latestVersion;
       if (!isNewerVersion(version, app.getVersion())) {
         console.log("[UpdateService] Ignore stale downloaded update:", version, "current:", app.getVersion());
@@ -237,20 +258,27 @@ export class UpdateService {
       }
       this._latestVersion = version;
       this._pendingUpdateVersion = this._latestVersion;
+      this.downloading = false;
+      this.downloadReady = true;
       this.sendToRenderer("updater:downloaded", {
         version: info.version ?? this._latestVersion ?? null,
       });
       void this._savePreferences().catch((error) => {
         console.warn("[UpdateService] Failed to save pending update state:", error?.message ?? error);
       });
-      void this._promptForDownloadedUpdate(this._pendingUpdateVersion);
+      void this._promptForDownloadedUpdate(this._pendingUpdateVersion).catch(error => {
+        console.error("更新提示失败", error.message);
+        if (!this._installRequested) this.deferInstall();
+      });
     });
 
-    autoUpdater.on("error", (error) => {
+    this.backend.on("error", (error) => {
       this._checking = false;
       const message = String(error?.message ?? error ?? "更新检查失败");
       // 网络错误、服务器未配置等场景下静默处理，不向用户弹错误
       console.warn("[UpdateService] 更新错误：", message);
+      this.error = message;
+      this.downloading = false;
       this.sendToRenderer("updater:error", {
         message,
         isNetwork: /ENOTFOUND|ECONNREFUSED|ETIMEDOUT|ERR_INTERNET|network|offline/i.test(message),
@@ -264,20 +292,18 @@ export class UpdateService {
     try {
       const result = await dialog.showMessageBox({
         type: "info",
-        buttons: ["是，重启并更新", "取消"],
-        defaultId: 0,
+        buttons: ["立即重启更新", "退出后安装"],
+        defaultId: this.isBusy() ? 1 : 0,
         cancelId: 1,
         noLink: true,
-        message: "更新已下载完成，是否重启确认更新？",
-        detail: `版本 ${version} 已准备就绪。选择“是”将关闭应用并显示安装程序进度；选择“取消”将在本次关闭应用时自动安装。`,
+        message: "更新已下载并通过验证",
+        detail: "版本 " + version + " 已就绪。退出后安装会等到完全退出应用，收起到托盘不会触发安装。任务运行期间将延后安装。",
       });
 
-      if (result.response === 0) {
-        this._installRequested = true;
-        this.sendToRenderer("updater:installing", { version });
-        setImmediate(() => autoUpdater.quitAndInstall(false, false));
+      if (result.response === 0 && !this.isBusy()) {
+        this.quitAndInstall();
       } else {
-        this.sendToRenderer("updater:install-deferred", { version });
+        this.deferInstall();
       }
     } finally {
       this._installPromptOpen = false;
@@ -287,13 +313,14 @@ export class UpdateService {
   /** 手动触发更新检查 */
   async checkForUpdates() {
     if (!this._enabled) {
-      return { enabled: false, reason: "当前为开发版或未配置更新服务器" };
+      return { enabled: false, reason: this._disabledReason || '正在检查更新配置' };
     }
     try {
-      const result = await autoUpdater.checkForUpdates();
+      const result = await this.backend.checkForUpdates();
       const version = result?.updateInfo?.version ?? null;
       return {
         enabled: true,
+        releaseNotes:this.releaseNotes, releaseDate:this.releaseDate, isMandatory:this._latestIsMandatory,
         updateAvailable: isNewerVersion(version, app.getVersion()),
         version,
       };
@@ -311,12 +338,32 @@ export class UpdateService {
     if (!this._enabled) {
       throw new Error("当前为开发版或未配置更新服务器");
     }
+    if (this.downloading || this.downloadReady || this._checking || !this._latestVersion) throw Error("请先检查可用更新");
+    this.downloading = true;
+    this.progress = null;
+    this.error = null;
     try {
-      await autoUpdater.downloadUpdate();
+      await this.backend.downloadUpdate();
       return { ok: true };
     } catch (error) {
+      this.downloading = false;
       throw new Error(`下载更新失败：${error?.message ?? error}`);
     }
+  }
+
+  deferInstall() {
+    if (!this.downloadReady || this._installRequested) throw Error("没有可延后安装的更新");
+    this.installOnQuit = true;
+    if (!this.backend.installAfterExit) this.backend.autoInstallOnAppQuit = true;
+    this.sendToRenderer("updater:install-deferred", {version:this._pendingUpdateVersion,installOnQuit:true});
+    return {ok:true};
+  }
+
+  onFinalQuit() {
+    if ((!this.installOnQuit && !this._installRequested) || !this.backend?.installAfterExit || this.handedOff) return;
+    this.handedOff = true;
+    this.installOnQuit = false;
+    if (!this.backend.installAfterExit(this._installRequested)) dialog.showErrorBox('苹果Pi', '无法启动安装程序，请重新下载。');
   }
 
   /** 退出并安装已下载的更新 */
@@ -324,8 +371,13 @@ export class UpdateService {
     if (!this._enabled) {
       throw new Error("当前为开发版或未配置更新服务器");
     }
+    if (!this.downloadReady) throw new Error('请先下载通过验证的新版本');
+    if (this.isBusy()) throw new Error('请等待任务和终端命令结束后安装');
+    if (this._installRequested) return { ok: true };
+    this.installOnQuit = false;
     this._installRequested = true;
-    setImmediate(() => autoUpdater.quitAndInstall(false, false));
+    this.sendToRenderer('updater:installing', { version: this._pendingUpdateVersion });
+    setImmediate(() => this.backend.installAfterExit ? app.quit() : this.backend.quitAndInstall(false, true));
     return { ok: true };
   }
 
@@ -340,7 +392,9 @@ export class UpdateService {
       enabled: this._enabled,
       disabledReason: this._disabledReason,
       feedUrl: this.feedUrl,
-      checking: this._checking,
+      checking: this._checking, checked:this.checked,
+      releaseNotes:this.releaseNotes, releaseDate:this.releaseDate, downloading:this.downloading,
+      progress:this.progress, installOnQuit:this.installOnQuit, error:this.error,
       latestVersion: this._latestVersion,
       latestIsMandatory: this._latestIsMandatory,
       notificationsDisabled: this._notificationsDisabled,

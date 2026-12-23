@@ -11,15 +11,14 @@ import { createSshService } from '../main/ssh-service.js';
 
 const storage = { isEncryptionAvailable: () => true, encryptString: s => Buffer.from(s), decryptString: b => b.toString() };
 const execFileAsync = promisify(execFile);
-async function fixture(t, { shell } = {}) {
+async function fixture(t, { shell, acceptedKeyUser = 'tester' } = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'ssh-service-'));
   let deployed = null, deploymentCount = 0;
   const server = new Server({ hostKeys: [utils.generateKeyPairSync('ed25519').private] }, (client) => {
     client.on('error', () => {});
     client.on('authentication', ctx => {
-      if (ctx.username !== 'tester') return ctx.reject();
-      if (ctx.method === 'password') return ctx.password === 'secret' ? ctx.accept() : ctx.reject();
-      if (ctx.method === 'publickey' && deployed && ctx.key.data.equals(deployed)) {
+      if (ctx.method === 'password') return ctx.username === 'tester' && ctx.password === 'secret' ? ctx.accept() : ctx.reject();
+      if (ctx.method === 'publickey' && ctx.username === acceptedKeyUser && deployed && ctx.key.data.equals(deployed)) {
         if (!ctx.signature || utils.parseKey(`ssh-ed25519 ${ctx.key.data.toString('base64')}`).verify(ctx.blob, ctx.signature, ctx.hashAlgo) === true) return ctx.accept();
       }
       ctx.reject();
@@ -127,3 +126,81 @@ test('unavailable secure storage and cancellation during host confirmation fail 
   await assert.rejects(connecting, /取消/);
   assert.equal((await fs.readdir(f.directory)).some(name => name.endsWith('.pin')), false);
 });
+
+test('saves encrypted password server, reconnects via connectSaved, and omits password from public list', async t => {
+  const cryptoStorage = {
+    isEncryptionAvailable: () => true,
+    encryptString: s => Buffer.from(Buffer.from(s, 'utf8').toString('base64')),
+    decryptString: b => Buffer.from(b.toString('utf8'), 'base64').toString('utf8'),
+  };
+  const f = await fixture(t);
+  const s = f.service({ safeStorage: cryptoStorage });
+  await s.connect({ host: '127.0.0.1', port: f.port, username: 'tester', mode: 'password', password: 'secret', name: '测试主机' });
+
+  const encFile = await fs.readFile(path.join(f.directory, 'ssh-servers.enc'));
+  assert.equal(encFile.includes('secret'), false);
+
+  const listWhileConnected = await s.listServers();
+  assert.equal(listWhileConnected.length, 1);
+  assert.equal(listWhileConnected[0].name, '测试主机');
+  assert.equal(listWhileConnected[0].mode, 'password');
+  assert.equal(listWhileConnected[0].hasPassword, true);
+  assert.equal(listWhileConnected[0].connected, true);
+  assert.equal('password' in listWhileConnected[0], false);
+
+  s.disconnect();
+  const listAfterDisconnect = await s.listServers();
+  assert.equal(listAfterDisconnect[0].connected, false);
+
+  const reconnected = await s.connectSaved(listWhileConnected[0].id);
+  assert.equal(reconnected.connected, true);
+  assert.equal(reconnected.username, 'tester');
+  assert.deepEqual(await s.run('whoami'), { code: 7, signal: null });
+  s.disconnect();
+
+  const afterDelete = await s.deleteServer(listWhileConnected[0].id);
+  assert.deepEqual(afterDelete, []);
+});
+
+test('key mode auto-probes username without user field, supports user@host, and saves server', async t => {
+  const f = await fixture(t, { acceptedKeyUser: 'ubuntu' });
+  const s = f.service();
+  await s.generate();
+  // Deploy key first via password on tester so server stores our key
+  const deployConn = await fixture(t, { acceptedKeyUser: 'ubuntu' });
+  const ds = deployConn.service();
+  await ds.generate();
+  await ds.connect({ host: '127.0.0.1', port: deployConn.port, username: 'tester', mode: 'deploy', password: 'secret' }).catch(() => {});
+  ds.disconnect();
+
+  // Direct key login test with user@host syntax (after deploying via password helper on same fixture)
+  const f2 = await fixture(t, { acceptedKeyUser: 'ubuntu' });
+  const s2 = f2.service();
+  await s2.generate();
+  // Trigger deploy path ignoring final reconnect failure because tester!=ubuntu
+  await assert.rejects(
+    s2.connect({ host: '127.0.0.1', port: f2.port, username: 'tester', mode: 'deploy', password: 'secret', save: false }),
+    /连接失败/,
+  );
+
+  // Now connect via key with NO username — should auto-probe root (fail) -> ubuntu (succeed) and save ubuntu
+  const res = await s2.connect({ host: '127.0.0.1', port: f2.port, mode: 'key', name: '云主机密钥' });
+  assert.deepEqual(res, { host: '127.0.0.1', port: f2.port, username: 'ubuntu' });
+  const saved = await s2.listServers();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].mode, 'key');
+  assert.equal(saved[0].username, 'ubuntu');
+  assert.equal(saved[0].connected, true);
+  s2.disconnect();
+
+  // Reconnect using user@host format with empty username
+  const res2 = await s2.connect({ host: 'ubuntu@127.0.0.1', port: f2.port, mode: 'key' });
+  assert.deepEqual(res2, { host: '127.0.0.1', port: f2.port, username: 'ubuntu' });
+  s2.disconnect();
+  const re = await s2.connectSaved(saved[0].id);
+  assert.equal(re.connected, true);
+  assert.equal(re.username, 'ubuntu');
+  s2.disconnect();
+});
+
+

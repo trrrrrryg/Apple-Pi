@@ -4,12 +4,12 @@
   <p><strong>一个能读懂项目、执行任务、展示改动的 Windows AI 编程助手</strong></p>
   <p>从一份可审阅的计划开始，在同一个窗口里看代码差异、跑测试、预览结果。</p>
   <p>
-    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest"><img alt="最新正式版" src="https://img.shields.io/badge/Release-v1.1.6-2563eb?style=flat-square"></a>
+    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest"><img alt="最新正式版" src="https://img.shields.io/badge/Release-v1.2.0-2563eb?style=flat-square"></a>
     <img alt="Windows 10 / 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f766e?style=flat-square">
     <a href="https://github.com/earendil-works/pi"><img alt="基于 Pi Agent" src="https://img.shields.io/badge/Built%20with-Pi%20Agent-4338ca?style=flat-square"></a>
   </p>
   <p>
-    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-Full-1.1.6-win-x64.exe"><strong>下载 Windows 正式版 1.1.6</strong></a>
+    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.2.0/ApplePi-Full-1.2.0-win-x64.exe"><strong>下载 Windows 正式版 1.2.0</strong></a>
     &nbsp; · &nbsp; <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest">最新发布</a>
     &nbsp; · &nbsp; <a href="https://github.com/trrrrrryg/Apple-Pi/issues">反馈问题</a>
   </p>
@@ -38,21 +38,21 @@
 
 | 你的情况 | 操作 |
 | --- | --- |
-| 第一次安装 | [下载 1.1.6 完整安装包](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-Full-1.1.6-win-x64.exe) · Windows 10 / 11 x64 · 约 251.5 MiB |
+| 第一次安装 | [下载 1.2.0 完整安装包](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.2.0/ApplePi-Full-1.2.0-win-x64.exe) · Windows 10 / 11 x64 · 约 251.5 MiB |
 | 已安装支持在线更新的正式版 | 启动后查看设置旁的「新版本」，或进入「设置 → 版本更新 → 检查更新」 |
 | 正在运行任务 | 下载后选择退出时更新。若已收起到托盘，需完全退出应用才会开始安装 |
-| 查看历史版本 | [全部发布记录](https://github.com/trrrrrryg/Apple-Pi/releases) · [1.1.6 更新说明](https://github.com/trrrrrryg/Apple-Pi/releases/tag/v1.1.6) |
+| 查看历史版本 | [全部发布记录](https://github.com/trrrrrryg/Apple-Pi/releases) · [1.2.0 更新说明](https://github.com/trrrrrryg/Apple-Pi/releases/tag/v1.2.0) |
 
 <details>
-<summary>如何核对 1.1.6 安装包？</summary>
+<summary>如何核对 1.2.0 安装包？</summary>
 
-应用内更新会检查配套的 [签名文件](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-Full-1.1.6-win-x64.exe.sig)。手动安装只需下载 EXE。要核对文件完整性，请在下载目录打开 PowerShell。
+应用内更新会检查配套的 [签名文件](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.2.0/ApplePi-Full-1.2.0-win-x64.exe.sig)。手动安装只需下载 EXE。要核对文件完整性，请在下载目录打开 PowerShell。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.6-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.2.0-win-x64.exe
 ```
 
-该版本的 SHA-256 为 `5203816dceb3765db3c123ab4c04755cb42caa839f7c3f48791b7cfbbb316e5a`。
+该版本的 SHA-256 为 `bd36f0d736e03c67e3a57372086aeae25ede37a9517065261dbabbbd22e1d869`。
 
 </details>
 
@@ -88,15 +88,14 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.6-win-x64.exe
 
 ## 远程连接
 
-**设置 → 远程连接**。填写服务器地址、端口（默认 `22`）和登录用户名。首次连接时，请通过服务器控制台或管理员核对主机指纹后再信任。
+**设置 → 远程连接**顶部提供「**远程连接**」与「**已保存服务器**」两个目录标签。首次连接时，请通过服务器控制台或管理员核对主机指纹后再信任。
 
 | 认证方式 | 使用方法 |
 | --- | --- |
-| 密码登录 | 使用服务器账号和密码连接。密码仅用于本次连接 |
-| 生成并部署公钥 | 使用一次密码登录 Linux 或兼容的 Unix 服务器，将本机 Ed25519 公钥追加到 `~/.ssh/authorized_keys`，随后自动用密钥重连 |
-| 使用本机密钥 | 服务器已有对应公钥时直接连接。也可复制公钥，请管理员部署到目标账号 |
+| SSH 密码登录 | 填写服务器地址、端口、用户名和密码连接。连接成功后通过系统 `safeStorage` 加密保存到「已保存服务器」，下次可直接一键重连 |
+| 密钥直接登录 | 无需填写用户名和密码，界面显示本机 Ed25519 公钥（支持一键复制公钥或复制部署命令）。将公钥添加到目标服务器的 `~/.ssh/authorized_keys` 后点击「验证并连接」，通过后自动探测并保存对应账号 |
 
-私钥加密保存在本机。切换设置页或关闭设置会清空未提交的密码，已建立的 SSH 连接会保留。点击「断开」结束连接。
+在「**已保存服务器**」中可查看每台服务器的实时连接状态（`已连接` / `未连接`）、认证方式和地址，并快捷执行「连接」「查看终端」「断开」或「删除」。私钥与已保存密码均加密保存在本机，切换设置页或关闭设置会自动清空输入框中未提交的密码，已建立的 SSH 连接会保留。
 
 远程命令逐条独立执行。先用 `whoami` 和 `pwd` 核对身份与目录。需要在某个目录执行命令时，请写在同一行，例如 `cd ~/project && git status`。当前不支持需要持续交互的 Shell 程序。
 
@@ -146,7 +145,7 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.6-win-x64.exe
 
 ## 从源码运行
 
-[下载 1.1.6 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-1.1.6-source.zip) · 当前 `main` 已包含 SSH 远程连接、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
+[下载 1.2.0 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.2.0/ApplePi-1.2.0-source.zip) · 当前 `main` 已包含升级后的 SSH 远程连接（加密保存密码、密钥直连、已保存服务器面板）、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
 
 在 Windows 上准备 Git、Node.js 22 或更高版本和 npm，然后执行以下命令。
 

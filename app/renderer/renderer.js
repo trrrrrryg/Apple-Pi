@@ -889,8 +889,8 @@ function integrationIconMarkup(kind, className = "") {
   return `<svg class="mcp-line-icon${extraClass}" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M6 2.6v2.8M10 2.6v2.8M4.4 5.4h7.2v1.8a3.6 3.6 0 0 1-3.6 3.6v0a3.6 3.6 0 0 1-3.6-3.6V5.4ZM8 10.8v2.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
-function addUserMsg(text, attachments = [], tags = []) {
-  collapseAndSealActivityGroup();
+function addUserMsg(text, attachments = [], tags = [], pending = false) {
+  if (!pending) collapseAndSealActivityGroup();
   hidePlaceholder();
   const row = document.createElement("div");
   row.className = "msg-row user";
@@ -1723,7 +1723,8 @@ function ensureAiBlock() {
       <div class="ai-status"><span class="spin"></span><span>正在思考…</span></div>
       <div class="ai-block"></div>
     </div>`;
-  chatEl.appendChild(row);
+  // Keep output from the running step above any not-yet-consumed input.
+  chatEl.insertBefore(row, chatEl.querySelector(".steer-pending"));
   currentAiRow = row;
   currentAiTextEl = row.querySelector(".ai-block");
   currentAiText = "";
@@ -1833,7 +1834,7 @@ function ensureActivityGroup() {
   if (currentAiRow?.isConnected) {
     chatEl.insertBefore(row, currentAiRow);
   } else {
-    chatEl.appendChild(row);
+    chatEl.insertBefore(row, chatEl.querySelector(".steer-pending"));
   }
   const prevRow = row.previousElementSibling;
   if (prevRow?.classList?.contains("msg-row") && prevRow.classList.contains("assistant") && !prevRow.classList.contains("activity-row")) {
@@ -2607,14 +2608,20 @@ function handleEvent(event) {
     if (taskId === activeTaskId) scheduleChangeReviewRefresh();
     if (taskId === activeTaskId && event.verificationIssues) showToast("部分文件未通过检查，请查看工作台快照");
   }
-  if (event.type === "message_start" && event.message?.role === "user" && turn) {
-    if (turn.userStarted) {
-      turn.turn++;
-      const content = event.message.content;
-      const text = typeof content === "string" ? content : content?.filter(c => c.type === "text").map(c => c.text).join("\n");
-      if (text) publishChatEvent(taskId, {type:"desktop_steer", text});
+  if (event.type === "message_start" && event.message?.role === "user") {
+    const content = event.message.content;
+    const text = typeof content === "string" ? content : content?.filter(c => c.type === "text").map(c => c.text).join("\n");
+    const pending = pendingSteers.get(taskId);
+    // The original prompt already has a row. Steers are consumed in SDK order,
+    // including repeated text and commands expanded by the session.
+    const ticket = pending?.length && (turn?.userStarted || pending[0].text === text)
+      ? pending.shift() : null;
+    if (pending && !pending.length) pendingSteers.delete(taskId);
+    if (turn?.userStarted || ticket) {
+      if (turn) turn.turn++;
+      if (text || ticket) publishChatEvent(taskId, {type:"desktop_steer", text, ticket});
     }
-    turn.userStarted = true;
+    if (turn) turn.userStarted = true;
   }
   if (event.type === "sub_bot_progress") {
     if (turn) updateBotProgress(turn, event);
@@ -2680,9 +2687,27 @@ function renderChatEvent(event, taskId) {
       event.turn.userRow = addUserMsg(event.text, event.turn.draft.attachments, event.turn.draft.tags);
       showAgentStartingStatus();
       break;
+    case "desktop_pending_steer": {
+      const ticket = event.ticket;
+      if (ticket.failed) break;
+      ticket.row = addUserMsg(ticket.text, [], [], true);
+      ticket.row.classList.toggle("steer-pending", !ticket.ended);
+      ticket.note = document.createElement("small");
+      ticket.note.className = "steer-status";
+      ticket.note.setAttribute("role", "status");
+      ticket.note.textContent = ticket.ended ? "本轮已结束，未确认接收" : "等待当前步骤完成";
+      ticket.row.querySelector(".msg-inner").append(ticket.note);
+      scrollToBottom({force:true});
+      break;
+    }
     case "desktop_steer":
       finalizeAiBlock({ clearPendingStatus: false });
-      addUserMsg(event.text);
+      if (event.ticket?.row) {
+        collapseAndSealActivityGroup();
+        event.ticket.note.remove();
+        event.ticket.row.classList.remove("steer-pending");
+        scrollToBottom();
+      } else addUserMsg(event.text);
       break;
     case "desktop_run_stage":
       handleDesktopRunStage(event);
@@ -3702,7 +3727,7 @@ function releaseTask(task) {
   pendingRecovery?.exclude(task);
   resumableTasks.delete(task.id);
   workStage.delete(task.id);
-  clearTaskResources(task.id, [taskSignals, chatCache, backgroundChatEvents, taskDrafts, retryDrafts, streamingTaskIds, readyMessages, heldQueues, steering, editingDrafts,
+  clearTaskResources(task.id, [taskSignals, chatCache, backgroundChatEvents, taskDrafts, retryDrafts, streamingTaskIds, readyMessages, heldQueues, steering, pendingSteers, editingDrafts,
     streamPendingTaskIds, stoppingTaskIds, activeTurnMetrics, retryNoticeByTask, queuedTasks], errorNoticeByKey);
   clearToolApprovals(task.id);
   isStreaming = streamingTaskIds.size > 0;
@@ -4922,6 +4947,27 @@ function autoResize() {
 const readyMessages = new Set();
 const heldQueues = new Set();
 const steering = new Set();
+const pendingSteers = new Map();
+
+async function insertSteer(id, text) {
+  const pending = pendingSteers.get(id) ?? [];
+  const ticket = {text: text.trim()};
+  pending.push(ticket);
+  pendingSteers.set(id, pending);
+  publishChatEvent(id, {type:"desktop_pending_steer", ticket});
+  try {
+    const result = await window.piAgent.controlTurn(id, "steer", text);
+    if (!result || result.ok === false) throw Error(result?.message || "追加指令失败");
+  } catch (error) {
+    const index = pending.indexOf(ticket);
+    if (index < 0) return; // The SDK already confirmed delivery.
+    pending.splice(index, 1);
+    if (!pending.length && pendingSteers.get(id) === pending) pendingSteers.delete(id);
+    ticket.failed = true;
+    ticket.row?.remove();
+    throw error;
+  }
+}
 const editingDrafts = new Set();
 const noMessages = Object.freeze([]);
 let editingQueue = null;
@@ -4957,8 +5003,7 @@ const messageUI = createQueueUI({
     steering.add(id);
     updateComposerState();
     try {
-      const result = await window.piAgent.controlTurn(id, 'steer', item.text);
-      if (!result || result.ok === false) throw Error(result?.message || '追加指令失败');
+      await insertSteer(id, item.text);
       if (task.messageQueue?.includes(item)) setMessages(task, task.messageQueue.filter(entry => entry !== item));
     } catch (error) {
       publishChatEvent(id, {type:'desktop_chat_error', message:error.message});
@@ -5153,6 +5198,12 @@ function markTaskStreaming(taskId, on) {
   if (on) streamingTaskIds.add(taskId);
   else {
     if (queuedTasks.delete(taskId)) renderTaskList();
+    for (const ticket of pendingSteers.get(taskId) ?? []) {
+      ticket.ended = true;
+      ticket.row?.classList.remove("steer-pending");
+      if (ticket.note) ticket.note.textContent = "本轮已结束，未确认接收";
+    }
+    pendingSteers.delete(taskId);
     streamingTaskIds.delete(taskId);
     streamPendingTaskIds.delete(taskId);
   }
@@ -5292,8 +5343,7 @@ async function steerCurrentTurn() {
   steering.add(taskId);
   updateComposerState();
   try {
-    const result = await window.piAgent.controlTurn(taskId, "steer", text);
-    if (result?.ok === false) throw new Error(result.message || "追加指令失败");
+    await insertSteer(taskId, text);
     const task = tasks.find(t => t.id === taskId);
     const draft = taskId === activeTaskId ? readComposerDraft() : taskDrafts.get(taskId);
     if (task && draft?.text === text && !draft.attachments.length && !draft.tags.length) {

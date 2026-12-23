@@ -148,15 +148,24 @@ async function verify() {
   await until(() => $('#message-queue').innerText.includes('待发送 2'), 'Enter 未加入消息队列');
   assert(!window.lastControl, '排队不应打断当前任务');
   queueText('保留草稿');
+  const steerRows = text => [...chat.querySelectorAll('.msg-row.user')].filter(row => row.querySelector('.msg-inner')?.textContent.includes(text));
   window.rejectQueueSend=true;
   $('#message-queue [data-action=send-now]').click();
   await until(()=>window.lastControl && !$('#message-queue [data-action=send-now]').disabled,'失败后未恢复按钮');
   assert($('#message-queue').innerText.includes('待发送 2'),'失败丢失队列');
+  assert(steerRows('第一条').length === 0, '失败后未移除临时气泡');
   window.rejectQueueSend=false;
   $('#message-queue [data-action=send-now]').click();
   await until(()=>$('#message-queue').innerText.includes('待发送 1'),'立即发送未出队');
   assert(window.lastControl.action==='steer' && window.lastControl.text==='第一条' &&
     queueInput.value==='保留草稿' && $('#message-queue').innerText.includes('第二条'),'立即发送影响其他消息');
+  assert(steerRows('第一条').length === 1 && steerRows('第一条')[0].querySelector('.steer-status')?.textContent === '等待当前步骤完成', '立即发送未显示等待气泡');
+  event('message_start', { message: { role: 'user', content: [{type:'text', text:'第一条'}] } });
+  assert(steerRows('第一条').length === 1 && !steerRows('第一条')[0].querySelector('.steer-status'), '延后回传重复气泡或未清除等待状态');
+  event('message_start', { message: { role: 'assistant' } });
+  delta('队列追加后的回复');
+  await until(() => chat.innerText.includes('队列追加后的回复'), '追加后回复未显示');
+  assert(steerRows('第一条')[0].compareDocumentPosition([...chat.querySelectorAll('.msg-row')].find(row => row.textContent.includes('队列追加后的回复'))) & Node.DOCUMENT_POSITION_FOLLOWING, '追加后回复未显示在气泡下方');
   window.lastControl=null;
   queueText('第一条');
   $('#btn-send').click();
@@ -184,6 +193,10 @@ async function verify() {
   $('#btn-send').click();
   await until(() => window.lastControl?.action === 'steer', '直接发送未 steer');
   assert(window.lastControl.id === 'a' && window.lastControl.text === '直接发送', '直接发送内容或任务错误');
+  assert(steerRows('直接发送').length === 1 && steerRows('直接发送')[0].querySelector('.steer-status'), '直接发送未立即显示等待气泡');
+  event('message_start', { message: { role: 'user', content: '直接发送' } });
+  assert(steerRows('直接发送').length === 1 && !steerRows('直接发送')[0].querySelector('.steer-status'), '直接发送回传后重复或仍在等待');
+  await until(() => queueInput.value === '', '直接发送未完成');
   $('#during-run-mode [value=queue]').click();
   queueText('剩余队列');
   $('#btn-send').click();
@@ -631,6 +644,8 @@ async function verifySidebar(win, wc) {
 async function runWindow(app, BrowserWindow) {
   const win = new BrowserWindow({ show: false, width: 760, height: 760,
     webPreferences: { backgroundThrottling: false, sandbox: true, contextIsolation: true } });
+  win.setOpacity(0);
+  win.showInactive();
   const wc = win.webContents;
   const errors = [];
   wc.on('console-message', (details) => {
@@ -721,11 +736,13 @@ async function runWindow(app, BrowserWindow) {
       })()`);
       console.log('Recovery, rename, snapshots, timeline and preview passed'); app.exit(0); return;
     }
+    await wc.capturePage(undefined, { stayHidden: true, stayAwake: true });
     const result = await wc.executeJavaScript(`(${verify})()`);
     await wc.executeJavaScript(`(${verifyToolDetails})()`);
     win.setContentSize(1210, 840);
     await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', { source: `(${structuredFixture})()` });
     await win.loadFile(path.resolve(import.meta.dirname, '../renderer/index.html'));
+    await wc.capturePage(undefined, { stayHidden: true, stayAwake: true });
     console.log(await wc.executeJavaScript(`(${checkHistory})()`));
     if (process.env.APPLE_PI_UI_SCREENSHOT) {
       const image = await wc.capturePage(undefined, { stayHidden: true, stayAwake: true });

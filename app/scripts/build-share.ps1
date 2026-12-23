@@ -43,7 +43,10 @@ foreach ($name in 'channel-config.cjs','build-share.cjs','share-install.nsh','st
   Copy-Item -LiteralPath "$root\scripts\$name" -Destination "$stage\scripts"
 }
 Copy-Item -LiteralPath "$root\scripts\share-entry.cjs" -Destination "$stage\main"
-New-Item -ItemType Junction -Path "$stage\node_modules" -Target "$root\node_modules" | Out-Null
+# npm resolves the junction outside the staging project and can drop transitive
+# dependencies. Keep a real module tree for the production dependency walk.
+& robocopy.exe "$root\node_modules" "$stage\node_modules" /E /XJ /MT:12 /R:1 /W:1 /XD cpu-features /NFL /NDL /NJH /NJS /NP | Out-Null
+if ($LASTEXITCODE -ge 8) {throw "Dependency staging failed ($LASTEXITCODE)"}
 if (!$PrepareOnly) {
   $previousVersion=$env:APPLE_PI_STABLE_VERSION
   if ($Version) {

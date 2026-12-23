@@ -1551,6 +1551,14 @@ export class AgentService {
    * 渲染进程永远不接触明文密钥。
    */
   async saveApiKey(providerId, apiKey) {
+    if (providerId !== 'xai') return this._saveProviderKey(providerId, apiKey);
+    if (this.grokLogin || this.grokSaving) throw Error('请先完成或取消 Grok 登录。');
+    this.grokSaving = true;
+    try { return await this._saveProviderKey(providerId, apiKey); }
+    finally { this.grokSaving = false; }
+  }
+
+  async _saveProviderKey(providerId, apiKey) {
     await this._ensureRuntime();
     const provider = this.customProviders.find((item) => item.id === providerId);
     this.modelDiscovery.invalidate(provider);
@@ -2966,6 +2974,7 @@ export class AgentService {
 
   async dispose() {
     this.disposing = true;
+    this.grokLogin?.abort();
     this._releaseCuaOwner();
     const closeDiscovery = this.modelDiscovery.close();
     this.cancelOpenAICodexLogin();

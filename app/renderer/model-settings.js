@@ -24,7 +24,17 @@ function connection(p, configured, hooks) {
     </form>`;
   } else inner = `<p>${p.id === 'github-copilot' ? '使用 GitHub Copilot 的 OAuth 登录凭证。' :
     ['google-vertex','amazon-bedrock'].includes(p.id) ? '从本机云平台默认凭证读取授权。' : '使用服务商 Token Plan 订阅凭证。'}</p>`;
-  const remove = p.custom ? '删除服务' : codex ? '退出登录' : '清除密钥';
+  if (p.id === 'xai') {
+    inner = `<section class="ms-grok">
+      <div class="ms-grok-actions">
+        <button type="button" class="ms-primary" data-action="login-grok">${configured ? '切换 Grok 账号' : '登录 Grok 账号'}</button>
+        <button type="button" class="general-setting-btn" data-action="cancel-grok" hidden>取消授权</button>
+      </div>
+      <div class="ms-grok-status" role="status"></div>
+      <details><summary>使用 xAI API Key</summary>${inner}</details>
+    </section>`;
+  }
+  const remove = p.custom ? '删除服务' : p.id === 'xai' ? '断开连接' : codex ? '退出登录' : '清除密钥';
   return `${inner}<div class="ms-connection-footer"><span>${escape(p.custom ? `${p.api} · ${providerHost(p)}` : p.desc)}</span>
     ${configured && (p.custom || codex || p.envKey) ? `<button type="button" data-action="remove">${remove}</button>` : ''}</div>`;
 }
@@ -35,6 +45,26 @@ export function createModelSettings(hooks) {
   const api = window.piAgent;
   let generation = 0;
   let formActive = false;
+  let grokPending = false;
+  let grokMessage = '';
+  function paintGrok() {
+    const card = root.querySelector('[data-provider-id="xai"]');
+    if (!card) return;
+    card.querySelector('.ms-grok-status').textContent = grokMessage || '使用 SuperGrok 或 X Premium 账号在浏览器中授权。';
+    card.querySelector('[data-action="cancel-grok"]').hidden = !grokPending;
+    for (const el of card.querySelectorAll('[data-action="login-grok"], [data-action="remove"], .ms-key input, .ms-key button')) el.disabled = grokPending;
+  }
+  api.onGrokDevice?.(({code,host}) => {
+    if (!grokPending) return;
+    grokMessage = '请在 ' + host + ' 完成授权，设备码为 ' + code + '。请勿将此码发给他人。';
+    paintGrok();
+  });
+  async function confirmGrokReplace() {
+    return !hooks.configured('xai') || hooks.confirm({
+      title:'更换 Grok 连接',message:'新凭证将替换当前保存的 Grok 账号或 API Key，是否继续？',
+      confirmText:'继续',cancelText:'取消',
+    });
+  }
 
   function captureProviderListView() {
     return {
@@ -154,7 +184,7 @@ export function createModelSettings(hooks) {
     const control = name => card.querySelector(`[data-action="${name}"]`);
     for (const btn of card.querySelectorAll('[data-action="toggle"]')) btn.onclick = () => {
       expand(card, !card.classList.contains('expanded'));
-      if (card.classList.contains('expanded')) card.querySelector('input[type="password"]')?.focus({ preventScroll: true });
+      if (card.classList.contains('expanded')) card.querySelector('[data-action="login-grok"],input[type="password"]')?.focus({ preventScroll: true });
     };
     const configure = control('configure-provider-models');
     if (configure) configure.onclick = () => hooks.openModels(id, configure);
@@ -176,17 +206,48 @@ export function createModelSettings(hooks) {
         if (!enabled && isCurrent()) { await hooks.clear(); card.querySelector('.ms-active')?.remove(); }
         hooks.enable(id, enabled);
         hooks.refreshPicker();
-        await refreshModelContexts();
+        await hooks.refresh();
       });
       if (!ok) toggle.checked = hooks.enabled(id);
     };
+    if (id === 'xai') {
+      paintGrok();
+      const login = control('login-grok');
+      login.onclick = () => run(login, async () => {
+        if (grokPending || !await confirmGrokReplace()) return;
+        grokPending = true;
+        grokMessage = '正在请求 Grok 授权…';
+        paintGrok();
+        try {
+          const result = await api.loginGrok();
+          if (!result?.ok) { grokMessage = '已取消授权，可重新登录。'; return; }
+          grokMessage = 'Grok 账号已连接。';
+          hooks.enable(id,true);
+          if (root.querySelector('.ms-results') && !formActive) {
+            await renderProviderList({viewState:captureProviderListView(),feedback:'Grok 已连接，可在对话中选择模型。'});
+          } else await hooks.refresh();
+          hooks.refreshPicker();
+        } catch (error) {
+          grokMessage = String(error.message || '授权失败，请重试。').replace(/^Error invoking remote method '[^']+':\s*(?:Error:\s*)?/, '');
+        } finally {
+          grokPending = false;
+          paintGrok();
+        }
+      });
+      control('cancel-grok').onclick = async () => {
+        try { await api.cancelGrok(); }
+        catch { showError(card,'取消失败，请重试。'); }
+      };
+    }
     const save = control('save-key');
     if (save) save.onsubmit = async e => {
       e.preventDefault();
       const key = save.querySelector('input').value.trim();
       if (!key) return showError(card, '请输入有效的 API Key。');
       await run(save.querySelector('button'), async () => {
+        if (id === 'xai' && !await confirmGrokReplace()) return;
         await api.saveApiKey(id, key);
+        if (id === 'xai') grokMessage = '已使用 xAI API Key 连接。';
         save.reset();
         const viewState = captureProviderListView();
         viewState.expandedProviderIds = viewState.expandedProviderIds.filter(item => item !== id);
@@ -201,6 +262,7 @@ export function createModelSettings(hooks) {
       await run(remove, async () => {
         if (p.custom) { await api.deleteCustomProvider(id); hooks.forget(id); }
         else { await api.saveApiKey(id, ''); if (id === 'openai-codex') hooks.loggedOut(); }
+        if (id === 'xai') grokMessage = '';
         if (isCurrent()) await hooks.clear();
         await renderProviderList({ feedback: `已移除 ${p.name} 的连接` });
         hooks.refreshPicker();

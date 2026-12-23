@@ -1,4 +1,5 @@
-export function createQueueUI({ change, resume, pause, editing, editMessage }) {
+export function createQueueUI({ change, resume, pause, editing, editMessage, sendNow }) {
+  let sendState = '';
   const host = document.querySelector('#message-queue');
   let task = null,
     items = [],
@@ -180,6 +181,13 @@ export function createQueueUI({ change, resume, pause, editing, editMessage }) {
     host.replaceChildren(card);
   }
   function addActions(parent, item) {
+    if (sendNow && sendState && item.text?.trim() && !item.attachments?.length && !item.tags?.length) {
+      const send = button('立即发送', 'send-now', '立即发送到当前任务');
+      send.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 6-12 6 2-6zM4 8h10"/></svg>';
+      send.onclick = () => sendNow(item);
+      send.disabled = sendState !== 'ready';
+      parent.append(send);
+    }
     const edit = button('编辑', 'edit');
     edit.onclick = () => {
       expanded = false;
@@ -193,6 +201,7 @@ export function createQueueUI({ change, resume, pause, editing, editMessage }) {
       const buttons = host.querySelectorAll('[data-action=delete]');
       (buttons[Math.min(index, buttons.length - 1)] ?? document.querySelector('#input')).focus();
     };
+    edit.disabled = remove.disabled = sendState === 'sending';
     parent.append(remove);
   }
   return {
@@ -201,7 +210,7 @@ export function createQueueUI({ change, resume, pause, editing, editMessage }) {
       expanded = false;
       draw();
     },
-    render(taskId, nextItems, paused) {
+    render(taskId, nextItems, paused, state = '') {
       const changedTask = task !== taskId;
       if (changedTask) {
         finishEdit();
@@ -212,7 +221,8 @@ export function createQueueUI({ change, resume, pause, editing, editMessage }) {
       items = nextItems || [];
       host.dataset.paused = String(!!paused);
       if (dragId !== null) return;
-      if (!changedTask && lastItems === nextItems && lastPaused === paused) return;
+      if (!changedTask && lastItems === nextItems && lastPaused === paused && sendState === state) return;
+      sendState = state;
       lastItems = nextItems;
       lastPaused = paused;
       if (items.length < 2) expanded = false;

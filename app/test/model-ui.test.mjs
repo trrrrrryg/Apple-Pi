@@ -43,10 +43,11 @@ async function runVariant(BrowserWindow, variant, out) {
     await wc.debugger.sendCommand('Page.addScriptToEvaluateOnNewDocument', {
       source: `(${installModelFixture})(${JSON.stringify(variant)})`,
     });
-    await win.loadFile(path.resolve(import.meta.dirname, '../renderer/index.html'));
+    await win.loadFile(process.env.APPLE_PI_MODEL_RENDERER || path.resolve(import.meta.dirname, '../renderer/index.html'));
     await wc.executeJavaScript(`(${installModelChecks})()`);
     const phases = ['picker', 'settings', 'custom', 'fetch', 'save', 'create', 'complete'];
     if (variant.builtin) phases.splice(2, 0, 'builtin');
+    phases.splice(2, 0, 'grok');
     for (phase of phases) {
       const stats = await wc.executeJavaScript(`window.modelChecks.${phase}()`);
       if (stats) console.log(label, phase, JSON.stringify(stats));

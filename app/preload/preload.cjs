@@ -71,6 +71,17 @@ contextBridge.exposeInMainWorld("piAgent", {
   getHistoryForSession: (sessionFile) => ipcRenderer.invoke("agent:getHistoryForSession", { sessionFile }),
   getConversationInfo: () => ipcRenderer.invoke("agent:getConversationInfo"),
   runTerminalCommand: (payload) => ipcRenderer.invoke("terminal:run", payload),
+  sshPublicKey: () => ipcRenderer.invoke('ssh:publicKey'),
+  sshGenerate: () => ipcRenderer.invoke('ssh:generate'),
+  sshConnect: params => ipcRenderer.invoke('ssh:connect', params),
+  sshRun: command => ipcRenderer.invoke('ssh:run', command),
+  sshStop: () => ipcRenderer.invoke('ssh:stop'),
+  sshDisconnect: () => ipcRenderer.invoke('ssh:disconnect'),
+  onSshEvent: callback => {
+    const listener = (_, event) => callback(event);
+    ipcRenderer.on('ssh:event', listener);
+    return () => ipcRenderer.removeListener('ssh:event', listener);
+  },
   stopTerminalCommand: (requestId) => ipcRenderer.invoke("terminal:stop", { requestId }),
   getAppVersion: () => ipcRenderer.invoke("app:getVersion"),
   getEnvironmentStatus: () => ipcRenderer.invoke("app:getEnvironmentStatus"),
@@ -87,6 +98,13 @@ contextBridge.exposeInMainWorld("piAgent", {
   // 密钥持久化到主进程（渲染进程拿不到明文回显）
   saveApiKey: (providerId, apiKey) => ipcRenderer.invoke("agent:saveApiKey", { providerId, apiKey }),
   listConfiguredProviders: () => ipcRenderer.invoke("agent:listConfiguredProviders"),
+  loginGrok: () => ipcRenderer.invoke("agent:loginGrok"),
+  cancelGrok: () => ipcRenderer.invoke("agent:cancelGrok"),
+  onGrokDevice: callback => {
+    const listener = (_, data) => callback(data);
+    ipcRenderer.on("agent:grokDevice", listener);
+    return () => ipcRenderer.removeListener("agent:grokDevice", listener);
+  },
   loginOpenAICodex: () => ipcRenderer.invoke("agent:loginOpenAICodex"),
   submitOpenAICodexCallback: (value) => ipcRenderer.invoke("agent:submitOpenAICodexCallback", { value }),
   cancelOpenAICodexLogin: () => ipcRenderer.invoke("agent:cancelOpenAICodexLogin"),

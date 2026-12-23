@@ -141,6 +141,21 @@ export function installModelChecks() {
       check(configured.every(id => ids.slice(0, configured.length).includes(id)), '已配置厂商未置顶 ' + ids.slice(0, 3));
       return { ...await bounds('.settings-modal', ['#provider-list']), providers: ids.length };
     },
+    async grok() {
+      type('#provider-search','Grok');
+      const button = '[data-action="login-grok"]';
+      click(card('xai').querySelector('[data-action="toggle"]'));
+      check(visible($(button)) && !!card('xai').querySelector('input[type=password]'),'Grok 连接方式缺失');
+      click(button);
+      await until(()=>$('.ms-grok-status').textContent.includes('SAMPLE'),'未显示设备码');
+      click('[data-action="cancel-grok"]');
+      await until(()=>!$(button).disabled && !$('.ms-grok-status').textContent.includes('SAMPLE'),'取消失败');
+      click(button);
+      await until(()=>$('.ms-grok-status').textContent.includes('SAMPLE'),'重试失败');
+      trace.finishGrok(true);
+      await until(()=>card('xai')?.querySelector('.ms-manage') && !$(button).disabled,'登录后未刷新');
+      return bounds(button,['#provider-list']);
+    },
     async builtin() {
       type('#provider-search', 'deepseek');
       await until(() => card('deepseek') && !card('anthropic'), '内置厂商搜索失败');

@@ -54,7 +54,13 @@ export function installModelFixture({ width, theme, builtin }) {
     getUpdateStatus: async () => ({ enabled: false }),
     getMermaidDiagramSettings: async () => ({ enabled: true }),
     listIntegrations: async () => ({ skills: [], mcpServers: [] }),
-    listConfiguredProviders: async () => builtin ? [custom, 'deepseek'] : [custom],
+    listConfiguredProviders: async () => [custom,...(builtin?['deepseek']:[]),...(trace.grok?['xai']:[])],
+    onGrokDevice: fn => { trace.device=fn; },
+    loginGrok: () => new Promise(resolve=>{
+      trace.finishGrok=ok=>{ trace.grok=ok; resolve({ok}); };
+      trace.device({host:'accounts.x.ai',code:'SAMPLE'});
+    }),
+    cancelGrok: async () => trace.finishGrok(false),
     listCustomProviders: async () => structuredClone([provider, ...trace.created]),
     getModelVisibilitySettings: async () => ({ hidden: { deepseek: builtins.filter(m => !m.visible).map(m => m.id) } }),
     getModelMultimodalCapabilities: async () => Object.fromEntries(catalog().map(([key, m]) =>

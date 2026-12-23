@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain as electronIpc, Menu, nativeImage, nativeTheme, screen, shell, Tray, Notification } from "electron";
 import { notifyTask } from './native-notify.js';
+import { registerSsh } from './ssh-ipc.js';
 import { BackgroundTray } from './background-tray.js';
 import { PurgeService, registerPurgeIpc } from './purge-service.js';
 import { createSearxngService } from './searxng-service.js';
@@ -45,9 +46,10 @@ let displayZoomPreferences = {};
 let displayZoomTimer = null;
 let taskIndexService = null;
 const terminalProcesses = new Map();
+let ssh;
 
 function hasActiveWork() {
-  return terminalProcesses.size > 0 || agentService?.activeBotRuns.size > 0 ||
+  return ssh?.active() || terminalProcesses.size > 0 || agentService?.activeBotRuns.size > 0 ||
     [...(agentService?.runtimes.values() ?? [])].some(r => r.isBusy() || r.manualCompaction);
 }
 
@@ -296,6 +298,10 @@ function createWindow() {
   });
   win.webContents.on("did-attach-webview", (_event, guestContents) => hardenBrowserGuest(guestContents));
 
+  win.webContents.on('did-start-navigation', (_event, details, inPlace, main) => {
+    if (typeof details === 'object' ? details.isMainFrame && !details.isSameDocument : main && !inPlace) ssh?.dispose();
+  });
+  win.webContents.on('render-process-gone', () => ssh?.dispose());
   win.loadFile(rendererFile);
 
   const sendMaximizedState = (isMaximized) => {
@@ -311,6 +317,7 @@ function createWindow() {
   win.on("move", () => scheduleDisplayZoom(win));
 
   win.on("closed", () => {
+    ssh?.dispose();
     cuaOverlay?.hide();
     win = null;
     if (backgroundTray && !completingQuit && !updateService?.isInstallRequested()) app.quit();
@@ -319,6 +326,7 @@ function createWindow() {
 
 function setupIpc() {
   const ipcMain = localIpc(electronIpc, () => win?.webContents, rendererFile);
+  ssh = registerSsh(ipcMain, () => win);
   ipcMain.handle("notification:task", (_event, payload) => notifyTask(Notification, () => win, payload));
   registerPurgeIpc(ipcMain, purgeService, dialog, () => win);
   const send = sendToRenderer;
@@ -493,6 +501,7 @@ app.on("before-quit", (event) => {
   if (completingQuit) return;
   event.preventDefault();
   completingQuit = true;
+  ssh?.dispose();
   if (agentService?.turnJournal) agentService.turnJournal.closing = true;
   cuaOverlay?.dispose();
   cuaService?.dispose();

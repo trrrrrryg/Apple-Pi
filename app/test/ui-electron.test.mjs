@@ -41,6 +41,7 @@ function fixture() {
     },
     controlTurn: async (id,action,text) => {
       window.lastControl={id,action,text};
+      if (window.rejectQueueSend) throw Error('模拟追加失败');
       return {paused:action==="pause"};
     },
     resolveToolApproval: async (...args) => { window.lastDecision=args; return {ok:true}; },
@@ -146,6 +147,22 @@ async function verify() {
   queueInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
   await until(() => $('#message-queue').innerText.includes('待发送 2'), 'Enter 未加入消息队列');
   assert(!window.lastControl, '排队不应打断当前任务');
+  queueText('保留草稿');
+  window.rejectQueueSend=true;
+  $('#message-queue [data-action=send-now]').click();
+  await until(()=>window.lastControl && !$('#message-queue [data-action=send-now]').disabled,'失败后未恢复按钮');
+  assert($('#message-queue').innerText.includes('待发送 2'),'失败丢失队列');
+  window.rejectQueueSend=false;
+  $('#message-queue [data-action=send-now]').click();
+  await until(()=>$('#message-queue').innerText.includes('待发送 1'),'立即发送未出队');
+  assert(window.lastControl.action==='steer' && window.lastControl.text==='第一条' &&
+    queueInput.value==='保留草稿' && $('#message-queue').innerText.includes('第二条'),'立即发送影响其他消息');
+  window.lastControl=null;
+  queueText('第一条');
+  $('#btn-send').click();
+  $('#message-queue [data-action=toggle]').click();
+  $('#message-queue [data-action=first]').click();
+  $('#message-queue [data-action=toggle]').click();
   $('#message-queue [data-action=toggle]').click();
   $('#message-queue .message-queue-item [data-action=move]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
   assert($('#message-queue .message-queue-item-text').textContent === '第二条', '队列排序失败');
@@ -235,7 +252,9 @@ async function verify() {
   await until(() => input.value === '排队测试' && $('#task-queue').hidden, '取消后草稿未恢复');
   callbacks.onState({ taskId: 'a', errorMessage: '429', recoveryHint: '请稍后继续' });
   callbacks.onError({ taskId: 'a', message: '429' });
-  assert(chat.querySelectorAll('.error-bar').length === 1 && $('.error-bar').textContent.includes('请稍后继续'), '失败建议重复或丢失');
+  const errors = [...chat.querySelectorAll('.error-bar')];
+  assert(errors.length === 2 && errors[0].textContent.includes('模拟追加失败') &&
+    errors[1].textContent.includes('请稍后继续'), '失败建议重复或丢失');
   const submit = text => { queueText(text); $('#btn-send').click(); };
   const start = () => {
     callbacks.onState({taskId:'a',busy:true});

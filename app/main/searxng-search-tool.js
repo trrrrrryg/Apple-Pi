@@ -44,12 +44,40 @@ function buildSearchUrl(baseUrl, params) {
  * enabled, and the Tavily tool otherwise.
  */
 export function chooseWebSearchTools({ webSearchEnabled = true, searxngEnabled = false, tavilyTool, searxngTool }) {
-  if (!webSearchEnabled || !tavilyTool) return [];
-  return searxngEnabled && searxngTool ? [searxngTool] : [tavilyTool];
+  if (!webSearchEnabled) return [];
+  if (!searxngEnabled || !searxngTool) return tavilyTool ? [tavilyTool] : [];
+  if (!tavilyTool) return [searxngTool];
+  return [{ ...searxngTool, async execute(id, params, signal) {
+    signal?.throwIfAborted();
+    let failure;
+    try {
+      const result = await searxngTool.execute(id, params, signal);
+      if (result.details?.resultCount !== 0 || !result.details?.unresponsiveEngines?.length) return result;
+      failure = '本地搜索引擎未响应';
+    } catch (error) {
+      if (error.name === 'AbortError') throw error;
+      failure = error.message;
+    }
+    signal?.throwIfAborted();
+    try {
+      const result = await tavilyTool.execute(id, {
+        query:params.query, max_results:params.max_results, time_range:params.time_range,
+        topic:params.category === 'news' ? 'news' : undefined,
+      }, signal);
+      const note = ['本地搜索不可用，已使用 Tavily。'];
+      if (params.language) note.push('备用搜索未限定语言。');
+      if (params.category && !['general','news'].includes(params.category)) note.push('备用搜索未限定类别，请核实结果。');
+      return {...result, content:[{type:'text',text:note.join('')}, ...result.content]};
+    } catch (error) {
+      signal?.throwIfAborted();
+      throw new Error(`${failure}。备用搜索失败：${error.message}`);
+    }
+  }}];
 }
 
 /** The base URL is resolved on every call so settings changes apply to the next search. */
 export function createSearxngSearchTool(getBaseUrl) {
+  let limitedUrl, retryAt = 0;
   return defineTool({
     name: "searxng_search",
     label: "本地搜索",
@@ -72,11 +100,16 @@ export function createSearxngSearchTool(getBaseUrl) {
     }),
     execute: async (_toolCallId, params, signal) => {
       const baseUrl = String(await getBaseUrl() || "").replace(/\/+$/, "");
+      if (limitedUrl === baseUrl && Date.now() < retryAt) throw Error("本地搜索限流中");
       if (!baseUrl) throw new Error("本地 SearXNG 尚未配置：请在「设置 → 扩展与联网 → 联网搜索」中填写服务地址");
       const request = createRequestSignal(signal);
       const url = buildSearchUrl(baseUrl, { ...params, language: params.language || "zh-CN" });
       try {
         const response = await fetch(url, { headers: { Accept: "application/json" }, signal: request.signal });
+        if (response.status === 429) {
+          limitedUrl = baseUrl;
+          retryAt = Date.now() + 60_000;
+        }
         const body = await response.text();
         if (!response.ok) {
           if (response.status === 403) {
@@ -88,7 +121,7 @@ export function createSearxngSearchTool(getBaseUrl) {
         try {
           payload = JSON.parse(body);
         } catch {}
-        if (!payload || typeof payload !== "object") {
+        if (!Array.isArray(payload?.results)) {
           throw new Error("SearXNG 返回的不是 JSON：请确认 searxng/settings.yml 的 search.formats 含 json，且地址指向 SearXNG 实例");
         }
         const all = Array.isArray(payload.results) ? payload.results : [];

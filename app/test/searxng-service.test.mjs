@@ -6,6 +6,36 @@ import path from 'node:path';
 import http from 'node:http';
 import { createSearxngService, normalizeSearxngUrl, normalizeSearxngDir, urlPort, isLoopbackHost, SEARXNG_DEFAULTS } from '../main/searxng-service.js';
 import { createSearxngSearchTool, chooseWebSearchTools } from '../main/searxng-search-tool.js';
+import { createTavilyWebSearchTool } from '../main/tavily-web-search.js';
+
+test('local first, fallback, cancellation, throttling and recovery',async t=>{
+  let now=10000, local=0, remote=0;
+  t.mock.method(Date,'now',()=>now);
+  t.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(String(url).includes('127.0.0.1')){
+      if(++local===1) return Response.json({results:[{title:'ok',url:'https://example.org'}]});
+      return Response.json({}, {status:429});
+    }
+    const body=JSON.parse(options.body);
+    assert.equal(body.time_range,'week');
+    assert.equal(body.topic,'news');
+    if(++remote===1) return Response.json({}, {status:429,headers:{'retry-after':'120'}});
+    return Response.json({results:[]});
+  });
+  const [tool]=chooseWebSearchTools({searxngEnabled:true,
+    searxngTool:createSearxngSearchTool(()=> 'http://127.0.0.1:8888'),
+    tavilyTool:createTavilyWebSearchTool(()=>null)});
+  const search=signal=>tool.execute('test',{query:'example',time_range:'week',category:'news'},signal);
+  assert.equal((await search()).details.provider,'searxng');
+  await assert.rejects(search(AbortSignal.abort()),{name:'AbortError'});
+  assert.equal(remote,0);
+  await assert.rejects(search(),/429/);
+  await assert.rejects(search(),/限流中/);
+  assert.deepEqual([local,remote],[2,1]);
+  now+=121000;
+  assert.equal((await search()).details.provider,'tavily');
+  assert.deepEqual([local,remote],[3,2]);
+});
 
 const deadPort = async () => {
   const server = http.createServer();
@@ -90,12 +120,12 @@ test('the model only ever sees one web search tool', () => {
   const tavilyTool = { name: 'web_search' };
   const searxngTool = { name: 'searxng_search' };
   // SearXNG enabled: Tavily is left out so its quota errors and competing guideline never reach the model.
-  assert.deepEqual(chooseWebSearchTools({ searxngEnabled: true, tavilyTool, searxngTool }), [searxngTool]);
+  assert.deepEqual(chooseWebSearchTools({ searxngEnabled: true, tavilyTool, searxngTool }).map(t=>t.name), ['searxng_search']);
   // SearXNG disabled: the previous behaviour is kept.
   assert.deepEqual(chooseWebSearchTools({ searxngEnabled: false, tavilyTool, searxngTool }), [tavilyTool]);
-  // Web search switched off for the bot, or no Tavily tool built: no search tool at all.
+  // Web search switched off for the bot, or local only.
   assert.deepEqual(chooseWebSearchTools({ webSearchEnabled: false, searxngEnabled: true, tavilyTool, searxngTool }), []);
-  assert.deepEqual(chooseWebSearchTools({ searxngEnabled: true, tavilyTool: null, searxngTool }), []);
+  assert.deepEqual(chooseWebSearchTools({ searxngEnabled: true, tavilyTool: null, searxngTool }), [searxngTool]);
   // Enabled but the SearXNG tool could not be built: fall back to Tavily.
   assert.deepEqual(chooseWebSearchTools({ searxngEnabled: true, tavilyTool, searxngTool: null }), [tavilyTool]);
 });

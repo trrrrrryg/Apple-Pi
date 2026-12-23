@@ -146,7 +146,7 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.5-win-x64.exe
 
 ## 从源码运行
 
-**正式版与开发分支的进度不同。** 当前 `main` 分支的应用包版本为 `2.4.1`，尚未同步正式版的 SSH 和 Grok 登录实现。体验这些功能请使用上方的正式版安装包。
+[下载 1.1.5 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.5/ApplePi-1.1.5-source.zip) · 当前 `main` 已包含 SSH 远程连接、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
 
 在 Windows 上准备 Git、Node.js 22 或更高版本和 npm，然后执行以下命令。
 

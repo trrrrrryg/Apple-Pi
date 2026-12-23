@@ -123,6 +123,10 @@ try {
     console.log('Optional Python', env.entries.find(item => item.id === 'python').state);
   }
   if (replies) await verifyReply({ send, evaluate, until, screenshot });
+  if (process.env.APPLE_PI_TEST_SSH === '1') {
+    const {verifySsh} = await import('./verify-ssh.mjs');
+    await verifySsh({profile, send, evaluate, until, screenshot});
+  }
   if (process.env.APPLE_PI_TEST_PLAN_SHEET === '1') {
     const { verifyPlanSheet } = await import('./verify-plan-sheet.mjs');
     await verifyPlanSheet({ send, evaluate, until, screenshot });

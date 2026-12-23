@@ -1,5 +1,6 @@
 import { app, clipboard, dialog, shell } from "electron";
 import { createStore } from './plugin-store.js';
+import { loginGrok } from './grok-login.js';
 import { createCatalog } from './plugin-catalog.js';
 import fs from "node:fs/promises";
 
@@ -32,6 +33,8 @@ export function registerFeatureIpc({ ipcMain, handleAgent, botService, cuaOverla
     return agentService.listConfiguredProviders();
   });
 
+  handleAgent("agent:loginGrok", service => loginGrok(service, url => shell.openExternal(url)));
+  handleAgent("agent:cancelGrok", async service => { service.grokLogin?.abort(); });
   handleAgent("agent:loginOpenAICodex", async (agentService) => agentService.loginOpenAICodex());
   handleAgent("agent:submitOpenAICodexCallback", async (agentService, _e, { value } = {}) => {
     return agentService.submitOpenAICodexCallback(value);

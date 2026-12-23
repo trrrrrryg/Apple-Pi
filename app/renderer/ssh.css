@@ -1,0 +1,35 @@
+#ssh-view { flex:1; min-height:0; display:flex; flex-direction:column; gap:14px; padding:16px; color:inherit; overflow:auto; font-size:13px; }
+#ssh-view.hidden, #ssh-view [hidden] { display:none!important }
+.ssh-head,.ssh-peer,.ssh-key-head { display:flex; gap:9px; align-items:center; flex-wrap:wrap }
+.ssh-head strong {font-size:15px}
+#ssh-status,.ssh-key-head button,.ssh-peer strong {margin-right:auto}
+#ssh-status {font-size:12px; opacity:.8}
+#ssh-status::before {content:''; display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px;vertical-align:1px}
+.ssh-connected #ssh-status::before {background:#20bc81}
+#ssh-auth fieldset {display:grid; gap:14px;min-width:0;border:0;padding:0;margin:0}
+#ssh-auth label {display:grid;gap:6px;font-weight:550;min-width:0}
+.ssh-address {display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:10px}
+#ssh-auth :is(input,select,textarea),#ssh-view button {font:inherit;color:inherit;border:1px solid var(--border);border-radius:9px;padding:8px 10px;background:color-mix(in srgb,currentColor 5%,transparent);min-width:0}
+#ssh-auth :is(input,textarea,select) {width:100%;box-sizing:border-box;font-weight:400}
+#ssh-auth option {color:var(--text);background-color:var(--bg-panel)}
+#ssh-view button {cursor:pointer;font-weight:550}
+#ssh-view button:hover {background-color:color-mix(in srgb,currentColor 12%,transparent)}
+#ssh-view button:disabled {opacity:.48;cursor:default}
+#ssh-view :focus-visible {outline:2px solid var(--focus-border,#589ff1);outline-offset:1px}
+#ssh-view #ssh-connect {background:var(--text);color:var(--bg-panel);padding:10px;border:0}
+#ssh-view #ssh-copy {margin:0 0 0 auto}
+#ssh-view #ssh-key {margin-top:6px;font:12px/1.45 Consolas,monospace;resize:vertical;word-break:break-all}
+#ssh-hint,#ssh-console small,#ssh-error {font-size:12px;line-height:1.6;opacity:.82;overflow-wrap:anywhere;margin:0}
+#ssh-error {padding:9px;background:color-mix(in srgb,var(--danger,#e45959) 12%,transparent);border-radius:8px;opacity:1}
+#ssh-console {display:flex;flex:1;flex-direction:column;min-height:220px;gap:10px}
+#ssh-target {min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:Consolas,monospace}
+#ssh-exec {margin:0}
+#ssh-exec>span {color:inherit}
+#ssh-view:not(.hidden) {animation:ssh-show .18s ease-out}
+@keyframes ssh-show {from{opacity:0;transform:translateY(5px)}}
+@media(prefers-reduced-motion:reduce){#ssh-view:not(.hidden){animation:none}}
+#ssh-badge:empty {display:none}
+#ssh-badge:not(:empty) {width:7px;height:7px;border-radius:50%;background:#20bc81;font-size:0;flex:none;margin-left:auto}
+#ssh-view.set-pane {padding:18px 22px 20px;min-width:0}
+#ssh-view:not(.ssh-connected) > :is(.ssh-head,#ssh-auth,#ssh-error) {width:100%;max-width:660px;align-self:center}
+@media(max-width:740px){#ssh-view.set-pane{padding:14px 12px}}

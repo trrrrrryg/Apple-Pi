@@ -1,4 +1,5 @@
 import { initPurge } from "./purge.js";
+import { initSshView } from './ssh-view.js';
 import { provisionalTitle, TaskTitle } from "./task-title.js";
 import "./plugin-market.js";
 import { captureText, flyText } from "./send-flight.js";
@@ -4933,6 +4934,25 @@ function queueDraft(item) {
 }
 
 const messageUI = createQueueUI({
+  async sendNow(item) {
+    const task = currentTask();
+    if (!task?.messageQueue?.includes(item) || queueSendState() !== 'ready' ||
+        !item.text?.trim() || item.attachments?.length || item.tags?.length) return;
+    const id = task.id;
+    steering.add(id);
+    updateComposerState();
+    try {
+      const result = await window.piAgent.controlTurn(id, 'steer', item.text);
+      if (!result || result.ok === false) throw Error(result?.message || '追加指令失败');
+      if (task.messageQueue?.includes(item)) setMessages(task, task.messageQueue.filter(entry => entry !== item));
+    } catch (error) {
+      publishChatEvent(id, {type:'desktop_chat_error', message:error.message});
+    } finally {
+      steering.delete(id);
+      updateComposerState();
+      void drainMessages(id);
+    }
+  },
   editMessage(item) {
     const task = currentTask();
     if (isSwitchingTask || !task?.messageQueue?.includes(item)) return;
@@ -4983,10 +5003,18 @@ const messageUI = createQueueUI({
   },
 });
 
+function queueSendState() {
+  const id = activeTaskId;
+  if (steering.has(id)) return 'sending';
+  if (!isCurrentTaskStreaming()) return '';
+  return !isSwitchingTask && sessionReady && !modelSwitchInProgress && !queuedTasks.has(id) &&
+    !stoppingTaskIds.has(id) && !streamPendingTaskIds.has(id) ? 'ready' : 'waiting';
+}
+
 function paintMessages() {
   const task = currentTask();
   const paused = heldQueues.has(activeTaskId) || (!isCurrentTaskStreaming() && (!readyMessages.has(activeTaskId) || editingDrafts.has(activeTaskId)) && !stoppingTaskIds.has(activeTaskId));
-  messageUI.render(activeTaskId, task?.messageQueue ?? noMessages, paused);
+  messageUI.render(activeTaskId, task?.messageQueue ?? noMessages, paused, queueSendState());
 }
 
 function setMessages(task, items) {
@@ -5003,6 +5031,7 @@ function setMessages(task, items) {
 
 const checkingQueue = new Set();
 async function drainMessages(id) {
+  if (steering.has(id)) return;
   if (checkingQueue.has(id) || heldQueues.has(id) || !readyMessages.has(id) || editingDrafts.has(id) || editingQueue === id || streamingTaskIds.has(id) ||
       stoppingTaskIds.has(id) || isSwitchingTask || (id === activeTaskId && (!sessionReady || modelSwitchInProgress))) return;
   const task = tasks.find(t => t.id === id && !t.archivedAt);
@@ -5260,6 +5289,7 @@ async function steerCurrentTurn() {
   finally {
     steering.delete(taskId);
     updateComposerState();
+    void drainMessages(taskId);
   }
 }
 $("#retry-turn").onclick = async () => {
@@ -6740,9 +6770,9 @@ btnWorkbenchTerminal?.addEventListener("click", () => {
 });
 terminalTypeMenu?.querySelectorAll("[data-terminal-type]").forEach((button) => {
   button.addEventListener("click", () => {
-    terminalType = button.dataset.terminalType === "cmd" ? "cmd" : "powershell";
+    terminalType = button.dataset.terminalType;
     localStorage.setItem("pi_workbench_terminal_type", terminalType);
-    renderTerminalLocation();
+    setChangeReviewView('terminal');
     setWorkbenchMenu(terminalTypeMenu, false);
   });
 });
@@ -7221,6 +7251,7 @@ const cuaMarqueeToggle = $("#toggle-cua-marquee");
 const btnPreviewCuaOverlay = $("#btn-preview-cua-overlay");
 
 const settingsButton = $("#btn-open-settings");
+const sshView = initSshView(window.piAgent);
 let restoreSettingsFocus = null;
 
 function openSettings(tab = "general") {
@@ -7237,6 +7268,7 @@ function openSettings(tab = "general") {
 function closeSettings() {
   if (settingsOverlay.classList.contains("hidden")) return;
   if (closeProviderModelConfig() === false) return;
+  sshView.show(false);
   modelSettings.reset();
   settingsOverlay.classList.add("hidden");
   settingsOverlay.setAttribute("aria-hidden", "true");
@@ -7556,6 +7588,7 @@ function switchSetTab(rawTabId) {
     else tab.removeAttribute("aria-current");
   });
   settingsOverlay.querySelectorAll(".set-pane").forEach((pane) => pane.classList.toggle("hidden", pane.dataset.pane !== resolvedId));
+  sshView.show(resolvedId === 'ssh');
   const titleText = active.querySelector("span")?.textContent?.trim() || active.textContent.trim();
   $("#set-title").textContent = titleText;
   if (resolvedId === "general") syncGeneralSettingsPanel();

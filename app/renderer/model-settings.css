@@ -1,3 +1,9 @@
+.ms-grok { display:grid; gap:10px; padding-top:8px; }
+.ms-grok-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+.ms-grok-actions [hidden] { display:none; }
+.ms-grok-status { font-size:13px; line-height:1.55; overflow-wrap:anywhere; user-select:text; }
+.ms-grok summary { cursor:pointer; color:var(--text-dim); font-size:13px; }
+.ms-grok .ms-key { margin-top:10px; }
 .set-pane[data-pane="models"] {
   container: model-pane / inline-size;
   min-width: 0; padding: 0 22px 18px; scrollbar-width: thin;

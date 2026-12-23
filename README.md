@@ -4,12 +4,12 @@
   <p><strong>一个能读懂项目、执行任务、展示改动的 Windows AI 编程助手</strong></p>
   <p>从一份可审阅的计划开始，在同一个窗口里看代码差异、跑测试、预览结果。</p>
   <p>
-    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest"><img alt="最新正式版" src="https://img.shields.io/badge/Release-v1.3.0-2563eb?style=flat-square"></a>
+    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest"><img alt="最新正式版" src="https://img.shields.io/badge/Release-v1.3.1-2563eb?style=flat-square"></a>
     <img alt="Windows 10 / 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f766e?style=flat-square">
     <a href="https://github.com/earendil-works/pi"><img alt="基于 Pi Agent" src="https://img.shields.io/badge/Built%20with-Pi%20Agent-4338ca?style=flat-square"></a>
   </p>
   <p>
-    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.0/ApplePi-Full-1.3.0-win-x64.exe"><strong>下载 Windows 正式版 1.3.0</strong></a>
+    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.1/ApplePi-Full-1.3.1-win-x64.exe"><strong>下载 Windows 正式版 1.3.1</strong></a>
     &nbsp; · &nbsp; <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest">最新发布</a>
     &nbsp; · &nbsp; <a href="https://github.com/trrrrrryg/Apple-Pi/issues">反馈问题</a>
   </p>
@@ -38,21 +38,21 @@
 
 | 你的情况 | 操作 |
 | --- | --- |
-| 第一次安装 | [下载 1.3.0 完整安装包](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.0/ApplePi-Full-1.3.0-win-x64.exe) · Windows 10 / 11 x64 · 约 251.5 MiB |
+| 第一次安装 | [下载 1.3.1 完整安装包](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.1/ApplePi-Full-1.3.1-win-x64.exe) · Windows 10 / 11 x64 · 约 251.5 MiB |
 | 已安装支持在线更新的正式版 | 启动后查看设置旁的「新版本」，或进入「设置 → 版本更新 → 检查更新」 |
-| 正在运行任务 | 下载后选择退出时更新。若已收起到托盘，需完全退出应用才会开始安装 |
-| 查看历史版本 | [全部发布记录](https://github.com/trrrrrryg/Apple-Pi/releases) · [1.3.0 更新说明](https://github.com/trrrrrryg/Apple-Pi/releases/tag/v1.3.0) |
+| 正在运行任务 | 下载后可选择退出时更新；若点击「重启安装」且仍有运行中的任务或命令，会弹出确认框，确认后自动停止任务并重启安装 |
+| 查看历史版本 | [全部发布记录](https://github.com/trrrrrryg/Apple-Pi/releases) · [1.3.1 更新说明](https://github.com/trrrrrryg/Apple-Pi/releases/tag/v1.3.1) |
 
 <details>
-<summary>如何核对 1.3.0 安装包？</summary>
+<summary>如何核对 1.3.1 安装包？</summary>
 
-应用内更新会检查配套的 [签名文件](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.0/ApplePi-Full-1.3.0-win-x64.exe.sig)。手动安装只需下载 EXE。要核对文件完整性，请在下载目录打开 PowerShell。
+应用内更新会检查配套的 [签名文件](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.1/ApplePi-Full-1.3.1-win-x64.exe.sig)。手动安装只需下载 EXE。要核对文件完整性，请在下载目录打开 PowerShell。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.3.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.3.1-win-x64.exe
 ```
 
-该版本的 SHA-256 为 `00eb1710fd6974ace0398ffadcfd584e420e9523ae88f975888f8591a86a447f`。
+该版本的 SHA-256 为 `2023e137dc4b849efe5c3330faa069d62794fbb045d7382979bca96948660e71`。
 
 </details>
 
@@ -145,7 +145,7 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.3.0-win-x64.exe
 
 ## 从源码运行
 
-[下载 1.3.0 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.0/ApplePi-1.3.0-source.zip) · 当前 `main` 已包含智能对话滚动、后台无抢焦原生 CDP 内置浏览器、模型自动连接已保存服务器、SSH/SFTP 调试部署工具、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
+[下载 1.3.1 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.3.1/ApplePi-1.3.1-source.zip) · 当前 `main` 已包含空闲 SSH 更新重启修复、更新忙碌重启确认弹窗、智能对话滚动、后台无抢焦原生 CDP 内置浏览器、模型自动连接已保存服务器、SSH/SFTP 调试部署工具、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
 
 在 Windows 上准备 Git、Node.js 22 或更高版本和 npm，然后执行以下命令。
 

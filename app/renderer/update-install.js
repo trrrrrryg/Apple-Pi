@@ -18,6 +18,10 @@ export function createUpdateInstall({ bannerText, status, download, check, insta
     buttons.forEach((button) => { button.disabled = true; });
     try {
       const result = await install();
+      if (result?.cancelled) {
+        buttons.forEach((button) => { button.disabled = false; });
+        return;
+      }
       if (!result?.ok) throw new Error(result?.message || "重启安装请求未成功");
       message("正在重启安装…");
     } catch (error) {

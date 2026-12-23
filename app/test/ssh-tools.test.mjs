@@ -175,12 +175,16 @@ test('execCapture supports cwd, truncation, timeout and abort signal', async (t)
     name: '测试节点',
   });
 
+  assert.equal(fx.service.status().connected, true);
+  assert.equal(fx.service.isBusy(), false);
+
   const ok = await fx.service.execCapture('ls -la', { cwd: "/srv/my'app" });
   assert.equal(ok.exitCode, 0);
   assert.equal(ok.timedOut, false);
   assert.ok(ok.stdout.includes("cd '/srv/my'\\''app' && ls -la"));
   assert.equal(ok.stderr, 'warn-line');
   assert.equal(fx.getLastExec(), "cd '/srv/my'\\''app' && ls -la");
+  assert.equal(fx.service.isBusy(), false);
 
   const trunc = await fx.service.execCapture('__BIG__', { maxOutputBytes: 1024 });
   assert.equal(trunc.truncated, true);
@@ -189,11 +193,15 @@ test('execCapture supports cwd, truncation, timeout and abort signal', async (t)
   const timed = await fx.service.execCapture('__SLEEP__', { timeoutMs: 1000 });
   assert.equal(timed.timedOut, true);
   assert.equal(timed.signal, 'TIMEOUT');
+  assert.equal(fx.service.isBusy(), false);
 
   const ac = new AbortController();
   const promise = fx.service.execCapture('__SLEEP__', { timeoutMs: 10000, signal: ac.signal });
-  setTimeout(() => ac.abort(), 80);
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.equal(fx.service.isBusy(), true);
+  ac.abort();
   await assert.rejects(promise, /已取消/);
+  assert.equal(fx.service.isBusy(), false);
 });
 
 test('SFTP read/write/upload/download work through ssh2 server', async (t) => {

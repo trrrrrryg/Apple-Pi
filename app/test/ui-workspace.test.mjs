@@ -130,3 +130,27 @@ test('verified update requires manual restart with retry available while busy', 
   assert.equal(attempts, 2);
   assert.equal(check.disabled, true);
 });
+
+test('update restart cancellation re-enables buttons silently without error text', async () => {
+  const button = () => ({ classList: { remove() {} }, disabled: false });
+  const download = button(), check = button(), bannerText = {}, status = {};
+  let calls = 0;
+  const installer = createUpdateInstall({
+    bannerText,
+    download,
+    status,
+    check,
+    install: async () => {
+      calls++;
+      return { ok: false, cancelled: true };
+    },
+  });
+  installer.downloaded('1.3.0', false);
+  const initialStatus = status.textContent;
+  await installer.restart();
+  assert.equal(calls, 1);
+  assert.equal(download.disabled, false);
+  assert.equal(check.disabled, false);
+  assert.equal(status.textContent, initialStatus);
+  assert.equal(bannerText.textContent, initialStatus);
+});

@@ -71,4 +71,42 @@ test('update configuration, session verification, deferral and busy installation
   await saved;
   const preferences = JSON.parse(await fs.readFile(path.join(root, 'update-preferences.json'), 'utf8'));
   assert.equal(preferences.pendingUpdateVersion, '2.1.3');
+
+  // Verify requestInstallNow confirms before stopping active work, guards re-entrancy, and allows cancel
+  let busyInstalls = 0;
+  updater.quitAndInstall = () => { busyInstalls++; };
+  const steps = [];
+  let resolveConfirm;
+  let confirmCalls = 0;
+  const busyService = new UpdateService(() => {}, {
+    isBusy: () => true,
+    confirmBusyRestart: () => {
+      confirmCalls++;
+      steps.push(`confirm:${confirmCalls}`);
+      return new Promise(resolve => { resolveConfirm = resolve; });
+    },
+    stopAllWork: async () => { steps.push('stop'); },
+  });
+  let busySaved;
+  const saveBusy = busyService._savePreferences.bind(busyService);
+  busyService._savePreferences = () => (busySaved = saveBusy());
+  await busyService.init();
+  busyService.downloadReady = true;
+  busyService._pendingUpdateVersion = '2.5.0';
+
+  const first = busyService.requestInstallNow();
+  assert.deepEqual(await busyService.requestInstallNow(), { ok: false, cancelled: true });
+  assert.equal(confirmCalls, 1);
+  resolveConfirm(false);
+  assert.deepEqual(await first, { ok: false, cancelled: true });
+  assert.equal(busyInstalls, 0);
+  assert.deepEqual(steps, ['confirm:1']);
+
+  const second = busyService.requestInstallNow();
+  resolveConfirm(true);
+  assert.deepEqual(await second, { ok: true });
+  await nextTick();
+  assert.equal(busyInstalls, 1);
+  assert.deepEqual(steps, ['confirm:1', 'confirm:2', 'stop']);
+  await busySaved;
 });

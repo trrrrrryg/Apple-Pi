@@ -824,6 +824,7 @@ export function createSshService({ directory, safeStorage, confirmHost, notify =
     listServers,
     deleteServer,
     status: getStatus,
+    isBusy: () => Boolean(busy || channel || activeAgentStreams.size > 0 || activeSftpSessions.size > 0),
     run,
     execCapture,
     readRemoteFile,

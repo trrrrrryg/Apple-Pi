@@ -4,7 +4,7 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 // Keep the single-use quit token in the isolated world. No renderer quit API.
 if (process.isMainFrame) {
   let pending;
-  ipcRenderer.on("window:confirmQuit", (_, id, background) => {
+  ipcRenderer.on("window:confirmQuit", (_, id, payload) => {
     const dialog = document.getElementById("quit-confirm");
     const answer = ok => ipcRenderer.send("window:quitAnswer", id, ok);
     if (!dialog || pending || dialog.open) return answer(false);
@@ -18,9 +18,29 @@ if (process.isMainFrame) {
     };
     pending = { id, dismiss: () => finish(false, false) };
     try {
-      dialog.querySelector("#quit-detail span").hidden = !background;
+      const config = payload && typeof payload === "object"
+        ? {
+            title: typeof payload.title === "string" && payload.title ? payload.title : "还有任务在运行",
+            detail: typeof payload.detail === "string" && payload.detail ? payload.detail : "退出将停止所有正在运行的任务。",
+            confirmText: typeof payload.confirmText === "string" && payload.confirmText ? payload.confirmText : "停止任务并退出",
+            background: Boolean(payload.background),
+          }
+        : {
+            title: "还有任务在运行",
+            detail: "退出将停止所有正在运行的任务。",
+            confirmText: "停止任务并退出",
+            background: Boolean(payload),
+          };
+      const titleEl = dialog.querySelector("#quit-title");
+      const detailMainEl = dialog.querySelector("#quit-detail-main");
+      const detailBgEl = dialog.querySelector("#quit-detail-bg");
+      const confirmBtn = dialog.querySelector(".ui-btn-danger");
+      if (titleEl) titleEl.textContent = config.title;
+      if (detailMainEl) detailMainEl.textContent = config.detail;
+      if (detailBgEl) detailBgEl.hidden = !config.background;
+      if (confirmBtn) confirmBtn.textContent = config.confirmText;
       dialog.querySelector(".ui-btn-ghost").addEventListener("click", () => finish(false), options);
-      dialog.querySelector(".ui-btn-danger").addEventListener("click", e => finish(e.isTrusted), options);
+      confirmBtn.addEventListener("click", e => finish(e.isTrusted), options);
       dialog.addEventListener("close", () => { if (!dialog.open) finish(false); }, options);
       dialog.addEventListener("click", e => {
         if (e.target !== dialog) return;

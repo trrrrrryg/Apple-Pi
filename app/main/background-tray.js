@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
-function confirmBusyQuit(win, background) {
+export function confirmBusyDialog(win, payload) {
   const wc = win.webContents;
   const id = randomUUID();
   return new Promise(resolve => {
@@ -29,7 +29,7 @@ function confirmBusyQuit(win, background) {
     wc.once('render-process-gone', cancel);
     wc.on('did-start-navigation', navigating);
     win.once('hide', cancel);
-    try { wc.send('window:confirmQuit', id, background); } catch { cancel(); }
+    try { wc.send('window:confirmQuit', id, payload); } catch { cancel(); }
   });
 }
 
@@ -156,7 +156,7 @@ export class BackgroundTray {
         this.restore();
         const win = this.#window;
         if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return;
-        if (!await confirmBusyQuit(win, this.#enabled) || win !== this.#window || win.isDestroyed()) return;
+        if (!await confirmBusyDialog(win, this.#enabled) || win !== this.#window || win.isDestroyed()) return;
       } catch { return; }
       finally { this.#confirming = false; }
     }

@@ -47,13 +47,15 @@ const MANDATORY_UPDATE_MARKER = /\[必要更新\]|#必要更新#/;
 
 /**
  * @param {(channel: string, payload: unknown) => void} sendToRenderer
- * @param {{ isBusy?: () => boolean }} [opts]
+ * @param {{ isBusy?: () => boolean, confirmBusyRestart?: () => Promise<boolean>, stopAllWork?: () => Promise<void> }} [opts]
  */
 export class UpdateService {
   constructor(sendToRenderer, opts = {}) {
     this.sendToRenderer = sendToRenderer;
     this.feedUrl = null;
     this.isBusy = opts.isBusy ?? (() => false);
+    this.confirmBusyRestart = typeof opts.confirmBusyRestart === 'function' ? opts.confirmBusyRestart : null;
+    this.stopAllWork = typeof opts.stopAllWork === 'function' ? opts.stopAllWork : null;
     this.downloadReady = false;
     this.installOnQuit = false;
     this.releaseNotes = '';
@@ -71,6 +73,7 @@ export class UpdateService {
     this._notificationsDisabled = false;
     this._pendingUpdateVersion = null;
     this._installPromptOpen = false;
+    this._busyRestartPromptOpen = false;
     this._installRequested = false;
     this._prefsLoaded = false;
   }
@@ -78,7 +81,7 @@ export class UpdateService {
   registerIpc(ipc) {
     ipc.handle('updater:check', () => this.checkForUpdates());
     ipc.handle('updater:download', () => this.downloadUpdate());
-    ipc.handle('updater:install', (_, mode) => mode === 'on-quit' ? this.deferInstall() : this.quitAndInstall());
+    ipc.handle('updater:install', (_, mode) => mode === 'on-quit' ? this.deferInstall() : this.requestInstallNow());
     ipc.handle('updater:getStatus', async () => { await this.initializing; return this.getStatus(); });
     ipc.handle('updater:getPreferences', async () => { await this.initializing; return this.getPreferences(); });
     ipc.handle('updater:setNotificationsDisabled', (_, { disabled }) => this.setNotificationsDisabled(disabled));
@@ -300,8 +303,15 @@ export class UpdateService {
         detail: "版本 " + version + " 已就绪。退出后安装会等到完全退出应用，收起到托盘不会触发安装。任务运行期间将延后安装。",
       });
 
-      if (result.response === 0 && !this.isBusy()) {
-        this.quitAndInstall();
+      if (result.response === 0) {
+        if (!this.isBusy()) {
+          this.quitAndInstall();
+        } else if (this.confirmBusyRestart) {
+          const res = await this.requestInstallNow();
+          if (res?.cancelled && !this._installRequested) this.deferInstall();
+        } else {
+          this.deferInstall();
+        }
       } else {
         this.deferInstall();
       }
@@ -366,13 +376,34 @@ export class UpdateService {
     if (!this.backend.installAfterExit(this._installRequested)) dialog.showErrorBox('苹果Pi', '无法启动安装程序，请重新下载。');
   }
 
-  /** 退出并安装已下载的更新 */
-  quitAndInstall() {
+  /** 响应用户点击立即重启安装：若正在运行任务且已配置确认弹窗，先弹窗询问是否终止任务并重启 */
+  async requestInstallNow() {
     if (!this._enabled) {
       throw new Error("当前为开发版或未配置更新服务器");
     }
     if (!this.downloadReady) throw new Error('请先下载通过验证的新版本');
-    if (this.isBusy()) throw new Error('请等待任务和终端命令结束后安装');
+    if (!this.isBusy() || !this.confirmBusyRestart) return this.quitAndInstall();
+    if (this._busyRestartPromptOpen) return { ok: false, cancelled: true };
+    this._busyRestartPromptOpen = true;
+    try {
+      const confirmed = await this.confirmBusyRestart();
+      if (!confirmed) return { ok: false, cancelled: true };
+      if (this.stopAllWork) {
+        try { await this.stopAllWork(); } catch {}
+      }
+      return this.quitAndInstall({ force: true });
+    } finally {
+      this._busyRestartPromptOpen = false;
+    }
+  }
+
+  /** 退出并安装已下载的更新 */
+  quitAndInstall({ force = false } = {}) {
+    if (!this._enabled) {
+      throw new Error("当前为开发版或未配置更新服务器");
+    }
+    if (!this.downloadReady) throw new Error('请先下载通过验证的新版本');
+    if (!force && this.isBusy()) throw new Error('请等待任务和终端命令结束后安装');
     if (this._installRequested) return { ok: true };
     this.installOnQuit = false;
     this._installRequested = true;

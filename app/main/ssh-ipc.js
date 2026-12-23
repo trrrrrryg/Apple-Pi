@@ -85,6 +85,7 @@ export function registerSsh(ipc, getWindow) {
   return {
     dispose,
     active: () => active,
+    isBusy: () => Boolean(current?.isBusy?.()),
     getService: () => service(),
     connectSaved,
     disconnect: () => dispose(),

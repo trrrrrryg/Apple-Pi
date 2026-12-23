@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain as electronIpc, Menu, nativeImage, nativeTheme, screen, shell, Tray, Notification } from "electron";
 import { notifyTask } from './native-notify.js';
 import { registerSsh } from './ssh-ipc.js';
-import { BackgroundTray } from './background-tray.js';
+import { BackgroundTray, confirmBusyDialog } from './background-tray.js';
 import { PurgeService, registerPurgeIpc } from './purge-service.js';
 import { createSearxngService } from './searxng-service.js';
 import { release } from "node:os";
@@ -49,8 +49,31 @@ const terminalProcesses = new Map();
 let ssh;
 
 function hasActiveWork() {
-  return ssh?.active() || terminalProcesses.size > 0 || agentService?.activeBotRuns.size > 0 ||
+  return ssh?.isBusy() || terminalProcesses.size > 0 || agentService?.activeBotRuns.size > 0 ||
     [...(agentService?.runtimes.values() ?? [])].some(r => r.isBusy() || r.manualCompaction);
+}
+
+async function stopAllActiveWork() {
+  for (const reqId of [...terminalProcesses.keys()]) {
+    try { stopTerminalCommand(reqId); } catch {}
+  }
+  if (agentService) {
+    for (const botId of [...(agentService.activeBotRuns?.keys() ?? [])]) {
+      try { agentService.abortBot?.(botId); } catch {}
+    }
+    const aborts = [];
+    for (const [taskId, rt] of [...(agentService.runtimes?.entries() ?? [])]) {
+      try { agentService._clearPendingApprovals?.(rt); } catch {}
+      aborts.push(Promise.resolve().then(() => agentService.abort?.(taskId)).catch(() => {}));
+    }
+    if (aborts.length > 0) {
+      await Promise.race([
+        Promise.allSettled(aborts),
+        new Promise((resolve) => setTimeout(resolve, 1500)),
+      ]);
+    }
+  }
+  try { ssh?.dispose(); } catch {}
 }
 
 function sendToRenderer(channel, payload) {
@@ -450,7 +473,20 @@ app.whenReady().then(async () => {
   app.setAppUserModelId(stableBuild ? "com.applepi.desktop.stable" : "com.applepi.desktop");
   await loadDisplayZoomPreferences();
   taskIndexService = new TaskIndexService(app.getPath("userData"));
-  updateService = new UpdateService(sendToRenderer, { isBusy: () => hasActiveWork() || agentService?.pendingApprovals?.size > 0 });
+  updateService = new UpdateService(sendToRenderer, {
+    isBusy: () => hasActiveWork() || agentService?.pendingApprovals?.size > 0,
+    confirmBusyRestart: async () => {
+      if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return false;
+      backgroundTray?.restore();
+      return confirmBusyDialog(win, {
+        title: '还有任务在运行',
+        detail: '立即重启安装更新将停止所有正在运行的任务和终端命令。',
+        confirmText: '停止任务并重启',
+        background: false,
+      });
+    },
+    stopAllWork: stopAllActiveWork,
+  });
   if (process.platform === 'win32') {
     backgroundTray = new BackgroundTray({
       Tray, Menu, dialog, dataDir:app.getPath('userData'), icon:APP_ICON_PATH,

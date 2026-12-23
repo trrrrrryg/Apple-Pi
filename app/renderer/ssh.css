@@ -11,12 +11,21 @@
 .ssh-address {display:grid;grid-template-columns:minmax(0,1fr) 84px;gap:10px}
 #ssh-auth :is(input,select,textarea),#ssh-view button {font:inherit;color:inherit;border:1px solid var(--border);border-radius:9px;padding:8px 10px;background:color-mix(in srgb,currentColor 5%,transparent);min-width:0}
 #ssh-auth :is(input,textarea,select) {width:100%;box-sizing:border-box;font-weight:400}
-#ssh-auth option {color:var(--text);background-color:var(--bg-panel)}
+/* The glass panel tint is translucent and resolves against currentColor.
+   Native option menus need an opaque foreground/background pair. */
+#ssh-auth option {color:var(--accent);background-color:var(--on-accent)}
+:root[data-background="custom"] #ssh-auth :is(input,select,textarea) {
+  color:var(--accent);
+  background:color-mix(in srgb,var(--on-accent) 62%,transparent);
+}
+#ssh-auth input::placeholder {color:color-mix(in srgb,currentColor 72%,transparent);opacity:1}
 #ssh-view button {cursor:pointer;font-weight:550}
 #ssh-view button:hover {background-color:color-mix(in srgb,currentColor 12%,transparent)}
 #ssh-view button:disabled {opacity:.48;cursor:default}
 #ssh-view :focus-visible {outline:2px solid var(--focus-border,#589ff1);outline-offset:1px}
-#ssh-view #ssh-connect {background:var(--text);color:var(--bg-panel);padding:10px;border:0}
+#ssh-view #ssh-connect {background:var(--accent-btn);color:var(--on-accent);padding:10px;border:0}
+#ssh-view #ssh-connect:hover:enabled {background:var(--accent-btn-hover)}
+#ssh-view #ssh-connect:disabled {opacity:1;background:color-mix(in srgb,var(--accent-btn) 75%,var(--on-accent))}
 #ssh-view #ssh-copy {margin:0 0 0 auto}
 #ssh-view #ssh-key {margin-top:6px;font:12px/1.45 Consolas,monospace;resize:vertical;word-break:break-all}
 #ssh-hint,#ssh-console small,#ssh-error {font-size:12px;line-height:1.6;opacity:.82;overflow-wrap:anywhere;margin:0}

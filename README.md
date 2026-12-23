@@ -4,12 +4,12 @@
   <p><strong>一个能读懂项目、执行任务、展示改动的 Windows AI 编程助手</strong></p>
   <p>从一份可审阅的计划开始，在同一个窗口里看代码差异、跑测试、预览结果。</p>
   <p>
-    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest"><img alt="最新正式版" src="https://img.shields.io/badge/Release-v1.1.5-2563eb?style=flat-square"></a>
+    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest"><img alt="最新正式版" src="https://img.shields.io/badge/Release-v1.1.6-2563eb?style=flat-square"></a>
     <img alt="Windows 10 / 11 x64" src="https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0f766e?style=flat-square">
     <a href="https://github.com/earendil-works/pi"><img alt="基于 Pi Agent" src="https://img.shields.io/badge/Built%20with-Pi%20Agent-4338ca?style=flat-square"></a>
   </p>
   <p>
-    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.5/ApplePi-Full-1.1.5-win-x64.exe"><strong>下载 Windows 正式版 1.1.5</strong></a>
+    <a href="https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-Full-1.1.6-win-x64.exe"><strong>下载 Windows 正式版 1.1.6</strong></a>
     &nbsp; · &nbsp; <a href="https://github.com/trrrrrryg/Apple-Pi/releases/latest">最新发布</a>
     &nbsp; · &nbsp; <a href="https://github.com/trrrrrryg/Apple-Pi/issues">反馈问题</a>
   </p>
@@ -38,21 +38,21 @@
 
 | 你的情况 | 操作 |
 | --- | --- |
-| 第一次安装 | [下载 1.1.5 完整安装包](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.5/ApplePi-Full-1.1.5-win-x64.exe) · Windows 10 / 11 x64 · 约 251.5 MiB |
+| 第一次安装 | [下载 1.1.6 完整安装包](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-Full-1.1.6-win-x64.exe) · Windows 10 / 11 x64 · 约 251.5 MiB |
 | 已安装支持在线更新的正式版 | 启动后查看设置旁的「新版本」，或进入「设置 → 版本更新 → 检查更新」 |
 | 正在运行任务 | 下载后选择退出时更新。若已收起到托盘，需完全退出应用才会开始安装 |
-| 查看历史版本 | [全部发布记录](https://github.com/trrrrrryg/Apple-Pi/releases) · [1.1.5 更新说明](https://github.com/trrrrrryg/Apple-Pi/releases/tag/v1.1.5) |
+| 查看历史版本 | [全部发布记录](https://github.com/trrrrrryg/Apple-Pi/releases) · [1.1.6 更新说明](https://github.com/trrrrrryg/Apple-Pi/releases/tag/v1.1.6) |
 
 <details>
-<summary>如何核对 1.1.5 安装包？</summary>
+<summary>如何核对 1.1.6 安装包？</summary>
 
-应用内更新会检查配套的 [签名文件](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.5/ApplePi-Full-1.1.5-win-x64.exe.sig)。手动安装只需下载 EXE。要核对文件完整性，请在下载目录打开 PowerShell。
+应用内更新会检查配套的 [签名文件](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-Full-1.1.6-win-x64.exe.sig)。手动安装只需下载 EXE。要核对文件完整性，请在下载目录打开 PowerShell。
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.5-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.6-win-x64.exe
 ```
 
-该版本的 SHA-256 为 `3ac06cc0ae4cfc82466c87eb820873fcdb883bad0899fdd8f5f906d8520f1834`。
+该版本的 SHA-256 为 `5203816dceb3765db3c123ab4c04755cb42caa839f7c3f48791b7cfbbb316e5a`。
 
 </details>
 
@@ -88,7 +88,7 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.5-win-x64.exe
 
 ## 远程连接
 
-**1.1.5 新入口 · 设置 → 远程连接**。填写服务器地址、端口（默认 `22`）和登录用户名。首次连接时，请通过服务器控制台或管理员核对主机指纹后再信任。
+**设置 → 远程连接**。填写服务器地址、端口（默认 `22`）和登录用户名。首次连接时，请通过服务器控制台或管理员核对主机指纹后再信任。
 
 | 认证方式 | 使用方法 |
 | --- | --- |
@@ -126,7 +126,7 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.5-win-x64.exe
 <details>
 <summary>为什么找不到 SSH，或连接时提示指纹变化？</summary>
 
-先确认已安装 1.1.5，并打开「设置 → 远程连接」。工作台的终端菜单用于本机命令。指纹变化时应用会阻止连接，请先向管理员核实服务器是否重装或更换了主机密钥。
+先确认已安装 1.1.5 或更高版本，并打开「设置 → 远程连接」。工作台的终端菜单用于本机命令。指纹变化时应用会阻止连接，请先向管理员核实服务器是否重装或更换了主机密钥。
 
 </details>
 
@@ -146,7 +146,7 @@ Get-FileHash -Algorithm SHA256 .\ApplePi-Full-1.1.5-win-x64.exe
 
 ## 从源码运行
 
-[下载 1.1.5 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.5/ApplePi-1.1.5-source.zip) · 当前 `main` 已包含 SSH 远程连接、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
+[下载 1.1.6 源码快照](https://github.com/trrrrrryg/Apple-Pi/releases/download/v1.1.6/ApplePi-1.1.6-source.zip) · 当前 `main` 已包含 SSH 远程连接、Grok 登录、队列立即发送和搜索回退。开发版使用独立版本号 `2.4.1`，正式版构建时单独指定版本。
 
 在 Windows 上准备 Git、Node.js 22 或更高版本和 npm，然后执行以下命令。
 

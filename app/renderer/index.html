@@ -144,6 +144,10 @@
           <span id="active-task-title" class="workspace-task-title">新对话</span>
         </div>
         <div class="workspace-toolbar-right">
+          <button id="btn-ssh-indicator" class="top-icon-btn ssh-live-chip" type="button" hidden title="已连接远程服务器 · 对话中的模型可直接调用调试与部署（点击管理）">
+            <span class="ssh-live-dot" aria-hidden="true"></span>
+            <span id="ssh-indicator-label">SSH</span>
+          </button>
           <button id="btn-task-approval" class="top-icon-btn task-approval-chip" type="button" aria-haspopup="dialog" aria-controls="tool-approval-overlay" hidden>待确认</button>
           <div id="provider-quota" class="provider-quota hidden">
             <button id="btn-provider-quota" class="provider-quota-badge" type="button" aria-expanded="false" aria-controls="provider-quota-popover">

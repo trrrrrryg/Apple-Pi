@@ -28,6 +28,7 @@ import { IntegrationService, createSkillTools } from "./integration-service.js";
 import { McpRuntime } from "./mcp-runtime.js";
 import { createBrowserAutomationTools } from "./browser-automation-tools.js";
 import { createCuaTools, CUA_READ_ONLY_TOOL_NAMES, isCuaTool } from "./cua-tools.js";
+import { createSshTools, createSshContextPrompt, SSH_READ_ONLY_TOOL_NAMES, SSH_TOOL_NAMES, SSH_INTENT_PATTERN } from "./ssh-tools.js";
 import { createPlanTools, createStructuredPlan, isPlanTool } from "./plan-tools.js";
 import { BotService } from "./bot-service.js";
 import { BOT_INVOKE_TOOL_NAME, createBotCollaborationConstraint, createBotTools, isBotTool } from "./bot-tools.js";
@@ -123,7 +124,7 @@ const PLAN_POLICY_SETTINGS_FILE = "plan-policy.json";
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const EXECUTION_MODES = new Set(["read-only", "ask", "auto"]);
 const LEGACY_PLAN_EXECUTION_MODE = "plan";
-const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "list", "ls", "glob", "web_search", "tavily_search", "searxng_search", "create_mermaid_diagram", "browser_inspect", ACTIVATE_AUTOMATION_TOOLS_NAME, ...CUA_READ_ONLY_TOOL_NAMES]);
+const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "list", "ls", "glob", "web_search", "tavily_search", "searxng_search", "create_mermaid_diagram", "browser_inspect", ACTIVATE_AUTOMATION_TOOLS_NAME, ...CUA_READ_ONLY_TOOL_NAMES, ...SSH_READ_ONLY_TOOL_NAMES]);
 const WRITE_OR_EXECUTE_TOOL_PATTERN = /(^|[_:-])(write|edit|patch|delete|remove|move|rename|mkdir|exec|bash|shell|terminal|command|install|git|run)([_:-]|$)/i;
 const SOFT_COMPACTION_IDLE_MS = 1_200;
 const DEFAULT_BASH_TIMEOUT_SEC = 120;
@@ -229,6 +230,7 @@ export class AgentService {
     this.browserOwner = null;
     this.cuaService = opts?.cuaService || null;
     this.cuaOverlay = opts?.cuaOverlay || null;
+    this.sshService = opts?.sshService || null;
     this.cuaSettings = null;
     this.cuaOwner = null;
     this.sessionRoot = path.join(app.getPath("userData"), "sessions");
@@ -1051,6 +1053,9 @@ export class AgentService {
       if (!activeAuto.browser && toolScope.browserToolNames?.size) {
         nextToolNames = nextToolNames.filter((name) => !toolScope.browserToolNames.has(name));
       }
+    }
+    if (toolScope.sshToolNames?.size && runtime.sshToolsActive !== true) {
+      nextToolNames = nextToolNames.filter((name) => !toolScope.sshToolNames.has(name));
     }
     if (runtime.intentRestrictions?.noCommands || runtime.intentRestrictions?.readOnly) {
       nextToolNames = nextToolNames.filter(name => !guardIntent(runtime,name,{
@@ -2040,6 +2045,14 @@ export class AgentService {
       listCallableBots: () => this.botService.listCallableBots(),
       runSubBot: (args) => this._runSubBotSession({ ...args, parentRuntime: runtime }),
     });
+    const sshTools = this.sshService
+      ? createSshTools({
+          getSshController: () => this.sshService,
+          getCwd: () => runtime.cwd || this.currentCwd || process.cwd(),
+        })
+      : [];
+    toolScope.sshToolNames = new Set(sshTools.map((tool) => tool.name));
+    runtime.sshToolsActive = runtime.sshToolsActive === true;
     const customTools = sortToolsByName([
       ...(this.purgeService ? [createPurgeTool(this.purgeService)] : []),
       ...chooseWebSearchTools({
@@ -2053,6 +2066,7 @@ export class AgentService {
       ...(activateAutomationTool ? [activateAutomationTool] : []),
       ...browserAutomationTools,
       ...cuaTools,
+      ...sshTools,
       ...skillTools,
       ...mcpTools,
     ]);
@@ -2321,6 +2335,22 @@ export class AgentService {
           runtime.automationToolsActive.browser = true;
         }
       }
+      let sshContextPrompt = "";
+      if (this.sshService) {
+        try {
+          const sshClient = this.sshService.getService();
+          const sshStatus = sshClient.status();
+          const savedServers = await sshClient.listServers().catch(() => []);
+          if (sshStatus?.connected || savedServers.length > 0 || SSH_INTENT_PATTERN.test(userText)) {
+            runtime.sshToolsActive = true;
+          }
+          if (runtime.sshToolsActive) {
+            sshContextPrompt = createSshContextPrompt(sshStatus, savedServers.length);
+          }
+        } catch {
+          // SSH 查询失败不影响普通本地对话
+        }
+      }
       if (scope.recoveryPoint) guardContinuation(runtime, name => this._isReadOnlyTool(name) || isPlanTool(name));
       const appliedScope = this._applyExecutionScope(executionScope, runtime);
       this._emitRunStage("tool_scope_ready", appliedScope, run);
@@ -2331,6 +2361,9 @@ export class AgentService {
       enforcedPrompt += createSelectedSkillsConstraint(appliedScope.normalized.skillIds);
       if (injectDesktopPrompt) {
         enforcedPrompt = `${enforcedPrompt}\n\n<apple-pi-cua-active>\n${CUA_SYSTEM_PROMPT}\n</apple-pi-cua-active>`;
+      }
+      if (sshContextPrompt) {
+        enforcedPrompt = `${enforcedPrompt}\n\n${sshContextPrompt}`;
       }
 
       if (appliedScope.normalized.teamCollab) {
@@ -2466,6 +2499,21 @@ export class AgentService {
       } catch {}
     }
 
+    let botSshTools = [];
+    if (this.sshService) {
+      try {
+        const sshClient = this.sshService.getService();
+        const sshStatus = sshClient.status();
+        const savedServers = await sshClient.listServers().catch(() => []);
+        if (sshStatus?.connected || savedServers.length > 0) {
+          botSshTools = createSshTools({
+            getSshController: () => this.sshService,
+            getCwd: () => resolvedCwd,
+          });
+        }
+      } catch {}
+    }
+
     const customTools = sortToolsByName([
       ...chooseWebSearchTools({
         webSearchEnabled: Boolean(caps.webSearch),
@@ -2473,6 +2521,7 @@ export class AgentService {
         tavilyTool,
         searxngTool: this._getCachedSearxngTool(),
       }),
+      ...botSshTools,
       ...skillTools,
       ...botMcpTools,
     ]);
@@ -2491,6 +2540,10 @@ export class AgentService {
     const readOnlyParent = parentMode === "read-only";
     const allowedNames = activeNames.filter((name) => {
       if (isBotTool(name)) return false;
+      if (SSH_TOOL_NAMES.has(name)) {
+        if (SSH_READ_ONLY_TOOL_NAMES.has(name)) return Boolean(caps.terminal || caps.fileOps);
+        return Boolean(caps.terminal) && !readOnlyParent;
+      }
       if (name === "bash") return Boolean(caps.terminal) && !readOnlyParent;
       if (name === "write" || name === "edit") return Boolean(caps.fileOps) && !readOnlyParent;
       if (name === "read" || name === "grep" || name === "find" || name === "ls") return Boolean(caps.fileOps);

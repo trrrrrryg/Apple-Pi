@@ -2025,6 +2025,7 @@ const TOOL_SVG_ICONS = {
   diagram: `<svg viewBox="0 0 18 18" fill="none"><rect x="2.5" y="2.8" width="4.8" height="3.8" rx="1.1" stroke="currentColor" stroke-width="1.45"/><rect x="10.7" y="11.4" width="4.8" height="3.8" rx="1.1" stroke="currentColor" stroke-width="1.45"/><rect x="10.7" y="2.8" width="4.8" height="3.8" rx="1.1" stroke="currentColor" stroke-width="1.45"/><path d="M7.3 4.7h3.4M4.9 6.6v6.7h5.8" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   bot: `<svg viewBox="0 0 18 18" fill="none"><path d="M9 2.5v2.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><rect x="3.2" y="4.8" width="11.6" height="9.4" rx="2.6" stroke="currentColor" stroke-width="1.5"/><circle cx="6.8" cy="9.4" r="1" fill="currentColor"/><circle cx="11.2" cy="9.4" r="1" fill="currentColor"/><path d="M6.8 12h4.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`,
   cua: `<svg viewBox="0 0 18 18" fill="none"><rect x="2.2" y="3" width="13.6" height="9.4" rx="1.8" stroke="currentColor" stroke-width="1.45"/><path d="M6.2 15h5.6M9 12.4V15" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/><path d="M7.6 5.9 11.4 8.2l-1.9.4-.6 1.8-1.3-4.5Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/></svg>`,
+  ssh: `<svg viewBox="0 0 18 18" fill="none"><rect x="2.2" y="3" width="13.6" height="12" rx="2.2" stroke="currentColor" stroke-width="1.45"/><path d="M5.4 6.8 7.6 9l-2.2 2.2M9 11.4h3.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   generic: `<svg viewBox="0 0 18 18" fill="none"><path d="M11.6 3.5a3.3 3.3 0 0 0-4 4.2l-4 4a1.4 1.4 0 1 0 2 2l4-4a3.3 3.3 0 0 0 4.2-4L12 7.5l-1.5-1.5 1.1-2.5Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/></svg>`,
 };
 
@@ -2055,6 +2056,12 @@ const TOOL_PRESENTATION = {
   cua_ui_act: { label: "控件直操", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在操作窗口控件", done: "操作了窗口控件" },
   cua_batch: { label: "批量操控", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在批量执行桌面操作", done: "完成了批量桌面操作" },
   cua_wait: { label: "等待响应", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在等待界面稳定", done: "等待完成" },
+  ssh_status: { label: "SSH 状态", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在查询远程服务器状态", done: "查询了远程服务器状态" },
+  ssh_connect: { label: "连接服务器", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在连接远程服务器", done: "连接了远程服务器" },
+  ssh_exec: { label: "远程命令", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在远程执行命令", done: "远程执行了命令" },
+  ssh_read_file: { label: "读取远程文件", icon: TOOL_SVG_ICONS.ssh, kind: "read", running: "正在读取远程文件", done: "读取了远程文件" },
+  ssh_write_file: { label: "写入远程文件", icon: TOOL_SVG_ICONS.ssh, kind: "write", running: "正在写入远程文件", done: "写入了远程文件" },
+  ssh_transfer: { label: "远程传输", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在传输文件", done: "完成了文件传输" },
 };
 
 const SENSITIVE_TOOL_KEY = /api[_-]?key|token|secret|password|authorization|cookie|credential/i;
@@ -2171,6 +2178,14 @@ function getToolSummary(name, args) {
   if (normalized === "cua_wait") return `${Number(args?.ms) || 800}ms`;
   if (normalized === "cua_screenshot") return "获取桌面画面";
   if (normalized === "cua_list_windows") return "枚举可见窗口";
+  if (normalized === "ssh_status") return "查看当前连接与已保存服务器";
+  if (normalized === "ssh_connect") return compactToolText(args?.query ?? args?.serverId ?? "默认已保存服务器", 80);
+  if (normalized === "ssh_exec") return compactToolText(args?.command ?? "执行远程命令", 120);
+  if (normalized === "ssh_read_file" || normalized === "ssh_write_file") return compactToolText(args?.remotePath ?? "未指定远程路径", 120);
+  if (normalized === "ssh_transfer") {
+    const dir = args?.direction === "download" ? "下载" : "上传";
+    return compactToolText(`${dir} ${args?.localPath ?? ""} ⇄ ${args?.remotePath ?? ""}`, 120);
+  }
   return compactToolText((args?.query ?? args?.command ?? getToolPath(args)) || normalized || "执行操作");
 }
 
@@ -6063,6 +6078,7 @@ const toolApprovalDescription = $("#tool-approval-description");
 const toolApprovalArgs = $("#tool-approval-args");
 
 const btnTaskApproval = $("#btn-task-approval");
+$("#btn-ssh-indicator")?.addEventListener("click", () => openSettings("ssh"));
 const btnApproveTool = $("#btn-approve-tool");
 const btnDenyTool = $("#btn-deny-tool");
 const resolvingApprovals = new Set();
@@ -6090,10 +6106,15 @@ function renderToolApproval({ open = true } = {}) {
   shownApprovalId = request.approvalId;
   const title = currentTask()?.title || "当前任务";
   const isCuaReq = String(request.toolName || "").startsWith("cua_");
+  const isSshReq = String(request.toolName || "").startsWith("ssh_");
   if (isCuaReq) {
     const pres = getToolPresentation(request.toolName, request.args);
     const summary = getToolSummary(request.toolName, request.args);
     toolApprovalDescription.textContent = `“${title}”中的 Agent 请求电脑操控：${pres.label}${summary ? ` · ${summary}` : ""}。允许后屏幕四周将亮起跑马灯提示，按 Alt+Shift+Esc 可随时停止。`;
+  } else if (isSshReq) {
+    const pres = getToolPresentation(request.toolName, request.args);
+    const summary = getToolSummary(request.toolName, request.args);
+    toolApprovalDescription.textContent = `“${title}”中的 Agent 请求远程服务器操作：${pres.label}${summary ? ` · ${summary}` : ""}。请确认目标与参数后允许。`;
   } else {
     toolApprovalDescription.textContent = `“${title}”中的 Agent 请求执行 ${request.toolName}。请确认是否允许本次操作。`;
   }

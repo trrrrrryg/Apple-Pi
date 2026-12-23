@@ -365,6 +365,7 @@ function setupIpc() {
         botService,
         cuaService,
         cuaOverlay,
+        sshService: ssh,
         lazyAutomationTools: true,
       });
       agentService.turnJournal = new TurnJournal(app.getPath("userData"));

@@ -62,7 +62,7 @@ export function registerSsh(ipc, getWindow) {
       throw error;
     }
   });
-  ipc.handle('ssh:connectSaved', async (_, { serverId } = {}) => {
+  async function connectSaved(serverId) {
     const existing = current?.status?.();
     if (active && existing?.connected && existing.serverId === serverId) {
       return existing;
@@ -76,9 +76,17 @@ export function registerSsh(ipc, getWindow) {
       if (current === session) active = false;
       throw error;
     }
-  });
+  }
+
+  ipc.handle('ssh:connectSaved', (_, { serverId } = {}) => connectSaved(serverId));
   ipc.handle('ssh:run', (_, command) => service().run(command));
   ipc.handle('ssh:stop', () => current?.stop());
   ipc.handle('ssh:disconnect', () => dispose());
-  return { dispose, active: () => active };
+  return {
+    dispose,
+    active: () => active,
+    getService: () => service(),
+    connectSaved,
+    disconnect: () => dispose(),
+  };
 }

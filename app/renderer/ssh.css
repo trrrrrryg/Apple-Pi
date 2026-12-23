@@ -288,6 +288,44 @@
 #ssh-badge:empty { display: none; }
 #ssh-badge:not(:empty) { width: 7px; height: 7px; border-radius: 50%; background: #20bc81; font-size: 0; flex: none; margin-left: auto; }
 
+/* 对话工具栏右上角实时 SSH 连接状态胶囊 */
+.ssh-live-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto !important;
+  max-width: 190px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, #20bc81 42%, var(--border));
+  background: color-mix(in srgb, #20bc81 12%, transparent);
+  color: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+.ssh-live-chip[hidden] { display: none !important; }
+.ssh-live-chip:hover {
+  background: color-mix(in srgb, #20bc81 20%, transparent);
+  border-color: color-mix(in srgb, #20bc81 58%, var(--border));
+}
+.ssh-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #20bc81;
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, #20bc81 22%, transparent);
+  flex-shrink: 0;
+}
+#ssh-indicator-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 #ssh-pane-connect:not(:has(#ssh-console:not([hidden]))) > :is(.ssh-head, #ssh-auth, #ssh-error),
 #ssh-pane-servers > :is(.ssh-servers-summary, .ssh-error-box, .ssh-server-list) {
   width: 100%;

@@ -1,5 +1,7 @@
+import { createReadStream, createWriteStream } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 import { createHash } from 'node:crypto';
 import { StringDecoder } from 'node:string_decoder';
 import ssh2 from 'ssh2';
@@ -7,6 +9,17 @@ import { createSshServerStore } from './ssh-server-store.js';
 
 const { Client, utils } = ssh2;
 const DEFAULT_KEY_USERS = ['root', 'ubuntu', 'admin', 'ec2-user', 'debian', 'centos'];
+const DEFAULT_UPLOAD_EXCLUDES = new Set(['.git', 'node_modules', '.DS_Store']);
+const MAX_EXEC_OUTPUT_BYTES = 256 * 1024;
+const MAX_READ_FILE_BYTES = 512 * 1024;
+const MAX_WRITE_FILE_BYTES = 5 * 1024 * 1024;
+const MAX_UPLOAD_FILES = 500;
+const MAX_UPLOAD_TOTAL_BYTES = 100 * 1024 * 1024;
+const MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024;
+
+function shellSingleQuote(value) {
+  return `'${String(value).replace(/'/g, "'\\''")}'`;
+}
 
 function parseHostInput(rawHost, rawUsername) {
   const hostInput = typeof rawHost === 'string' ? rawHost.trim() : '';
@@ -36,6 +49,94 @@ export function createSshService({ directory, safeStorage, confirmHost, notify =
   let generating = null;
   let stopPending = false;
   let activeTarget = null;
+  const activeAgentStreams = new Set();
+  const activeSftpSessions = new Set();
+
+  function cleanupAgentResources() {
+    for (const stream of activeAgentStreams) {
+      try { stream.close?.(); } catch {}
+      try { stream.destroy?.(); } catch {}
+    }
+    activeAgentStreams.clear();
+    for (const sftp of activeSftpSessions) {
+      try { sftp.end?.(); } catch {}
+    }
+    activeSftpSessions.clear();
+  }
+
+  function requireConnected() {
+    if (!client || !activeTarget) {
+      throw fail('当前未连接任何 SSH 服务器，请先在「设置 → 远程连接」连接，或调用 ssh_connect 连接已保存服务器');
+    }
+    return {
+      conn: client,
+      target: {
+        name: activeTarget.name,
+        host: activeTarget.host,
+        port: activeTarget.port,
+        username: activeTarget.username,
+      },
+    };
+  }
+
+  function withSftp(fn) {
+    const { conn, target } = requireConnected();
+    return new Promise((resolve, reject) => {
+      conn.sftp((error, sftp) => {
+        if (error) return reject(fail('无法启动 SSH SFTP 会话'));
+        activeSftpSessions.add(sftp);
+        Promise.resolve()
+          .then(() => fn(sftp, target))
+          .then(resolve, reject)
+          .finally(() => {
+            activeSftpSessions.delete(sftp);
+            try { sftp.end(); } catch {}
+          });
+      });
+    });
+  }
+
+  function sftpCall(sftp, method, ...args) {
+    return new Promise((resolve, reject) => {
+      sftp[method](...args, (err, result) => {
+        if (err) reject(err);
+        else resolve(result);
+      });
+    });
+  }
+
+  async function resolveRemotePath(sftp, rawPath) {
+    const input = typeof rawPath === 'string' ? rawPath.trim() : '';
+    if (!input || input.includes('\0')) throw fail('远程路径无效');
+    if (input === '~' || input.startsWith('~/')) {
+      const home = await sftpCall(sftp, 'realpath', '.');
+      return input === '~' ? home : path.posix.join(home, input.slice(2));
+    }
+    return input;
+  }
+
+  async function ensureRemoteDir(sftp, dirPath) {
+    const normalized = path.posix.normalize(dirPath);
+    if (!normalized || normalized === '.' || normalized === '/') return;
+    const isAbs = normalized.startsWith('/');
+    const parts = normalized.split('/').filter(Boolean);
+    let current = isAbs ? '/' : '';
+    for (const part of parts) {
+      current = current === '/' ? `/${part}` : (current ? `${current}/${part}` : part);
+      try {
+        const stats = await sftpCall(sftp, 'stat', current);
+        if (!stats.isDirectory()) throw fail(`远程路径已存在且不是目录：${current}`);
+      } catch (err) {
+        if (err?.sshUserMessage) throw err;
+        try {
+          await sftpCall(sftp, 'mkdir', current);
+        } catch (mkErr) {
+          const check = await sftpCall(sftp, 'stat', current).catch(() => null);
+          if (!check?.isDirectory()) throw mkErr;
+        }
+      }
+    }
+  }
 
   const emit = (event) => { try { notify(event); } catch {} };
   const fail = (message, extra = {}) => Object.assign(new Error(message), { sshUserMessage: true, ...extra });
@@ -162,6 +263,7 @@ export function createSshService({ directory, safeStorage, confirmHost, notify =
           client = null;
           channel = null;
           activeTarget = null;
+          cleanupAgentResources();
           if (authenticated) emit({ type: 'closed' });
         }
       });
@@ -423,9 +525,288 @@ export function createSshService({ directory, safeStorage, confirmHost, notify =
     }
   }
 
+  function execCapture(command, { cwd = '', timeoutMs = 60_000, maxOutputBytes = MAX_EXEC_OUTPUT_BYTES, signal } = {}) {
+    if (typeof command !== 'string' || !command.trim() || command.includes('\0')) {
+      return Promise.reject(fail('SSH 命令无效'));
+    }
+    const cleanCwd = typeof cwd === 'string' ? cwd.trim() : '';
+    if (cleanCwd.includes('\0')) return Promise.reject(fail('远程工作目录无效'));
+    if (signal?.aborted) return Promise.reject(fail('SSH 命令已取消'));
+
+    let conn;
+    let target;
+    try {
+      ({ conn, target } = requireConnected());
+    } catch (err) {
+      return Promise.reject(err);
+    }
+
+    const boundedTimeout = Math.min(300_000, Math.max(1_000, Number.isFinite(Number(timeoutMs)) ? Number(timeoutMs) : 60_000));
+    const boundedMaxBytes = Math.min(MAX_EXEC_OUTPUT_BYTES * 2, Math.max(1_024, Number.isFinite(Number(maxOutputBytes)) ? Number(maxOutputBytes) : MAX_EXEC_OUTPUT_BYTES));
+    const finalCommand = cleanCwd ? `cd ${shellSingleQuote(cleanCwd)} && ${command}` : command;
+    const startedAt = Date.now();
+
+    return new Promise((resolve, reject) => {
+      conn.exec(finalCommand, (error, stream) => {
+        if (error) return reject(fail('SSH 命令启动失败'));
+        activeAgentStreams.add(stream);
+        let settled = false;
+        let timedOut = false;
+        let aborted = false;
+        let truncated = false;
+        let stdoutBytes = 0;
+        let stderrBytes = 0;
+        const stdoutChunks = [];
+        const stderrChunks = [];
+        const stdoutDecoder = new StringDecoder('utf8');
+        const stderrDecoder = new StringDecoder('utf8');
+
+        const pushChunk = (isErr, text) => {
+          if (!text) return;
+          const bytes = Buffer.byteLength(text, 'utf8');
+          if (isErr) {
+            if (stderrBytes >= boundedMaxBytes) { truncated = true; return; }
+            const remaining = boundedMaxBytes - stderrBytes;
+            if (bytes > remaining) {
+              stderrChunks.push(text.slice(0, Math.max(0, remaining)));
+              stderrBytes = boundedMaxBytes;
+              truncated = true;
+            } else {
+              stderrChunks.push(text);
+              stderrBytes += bytes;
+            }
+          } else {
+            if (stdoutBytes >= boundedMaxBytes) { truncated = true; return; }
+            const remaining = boundedMaxBytes - stdoutBytes;
+            if (bytes > remaining) {
+              stdoutChunks.push(text.slice(0, Math.max(0, remaining)));
+              stdoutBytes = boundedMaxBytes;
+              truncated = true;
+            } else {
+              stdoutChunks.push(text);
+              stdoutBytes += bytes;
+            }
+          }
+        };
+
+        const finish = (code, exitSignal) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', onAbort);
+          activeAgentStreams.delete(stream);
+          pushChunk(false, stdoutDecoder.end());
+          pushChunk(true, stderrDecoder.end());
+          if (aborted) {
+            reject(fail('SSH 命令已取消'));
+            return;
+          }
+          resolve({
+            target,
+            command,
+            cwd: cleanCwd || null,
+            exitCode: code ?? null,
+            signal: exitSignal ?? null,
+            timedOut,
+            durationMs: Date.now() - startedAt,
+            stdout: stdoutChunks.join(''),
+            stderr: stderrChunks.join(''),
+            truncated,
+          });
+        };
+
+        const closeStream = () => {
+          try { stream.close?.(); } catch {}
+          try { stream.destroy?.(); } catch {}
+        };
+
+        const onAbort = () => {
+          aborted = true;
+          closeStream();
+          finish(null, 'ABORTED');
+        };
+
+        const timer = setTimeout(() => {
+          timedOut = true;
+          closeStream();
+          finish(null, 'TIMEOUT');
+        }, boundedTimeout);
+        timer.unref?.();
+
+        signal?.addEventListener('abort', onAbort, { once: true });
+        stream.on('data', (chunk) => pushChunk(false, stdoutDecoder.write(chunk)));
+        stream.stderr.on('data', (chunk) => pushChunk(true, stderrDecoder.write(chunk)));
+        stream.on('error', () => {
+          if (!settled) {
+            clearTimeout(timer);
+            signal?.removeEventListener('abort', onAbort);
+            activeAgentStreams.delete(stream);
+            settled = true;
+            reject(fail('SSH 命令执行失败'));
+          }
+        });
+        stream.on('close', (code, exitSignal) => finish(code, exitSignal));
+        stream.end();
+        if (client !== conn) closeStream();
+      });
+    });
+  }
+
+  async function readRemoteFile(remotePath, { maxBytes = 128 * 1024 } = {}) {
+    const limit = Math.min(MAX_READ_FILE_BYTES, Math.max(1024, Number.isFinite(Number(maxBytes)) ? Math.floor(Number(maxBytes)) : 128 * 1024));
+    return withSftp(async (sftp, target) => {
+      const resolved = await resolveRemotePath(sftp, remotePath);
+      const stats = await sftpCall(sftp, 'stat', resolved);
+      if (!stats.isFile()) throw fail(`远程路径不是普通文件：${resolved}`);
+      const chunks = [];
+      let total = 0;
+      let truncated = false;
+      await new Promise((resolve, reject) => {
+        const readStream = sftp.createReadStream(resolved, { start: 0, end: Math.max(0, limit - 1) });
+        if (stats.size > limit) truncated = true;
+        readStream.on('data', (chunk) => {
+          const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+          if (total + buf.length > limit) {
+            chunks.push(buf.subarray(0, limit - total));
+            total = limit;
+            truncated = true;
+            readStream.destroy();
+            resolve();
+            return;
+          }
+          chunks.push(buf);
+          total += buf.length;
+        });
+        readStream.on('error', reject);
+        readStream.on('end', resolve);
+        readStream.on('close', resolve);
+      });
+      return {
+        target,
+        path: resolved,
+        size: stats.size,
+        truncated,
+        content: Buffer.concat(chunks).toString('utf8'),
+      };
+    });
+  }
+
+  async function writeRemoteFile(remotePath, content, { mkdirp = true } = {}) {
+    if (typeof content !== 'string') throw fail('写入内容必须是文本字符串');
+    const bytes = Buffer.byteLength(content, 'utf8');
+    if (bytes > MAX_WRITE_FILE_BYTES) throw fail(`写入内容超过上限（最大 ${MAX_WRITE_FILE_BYTES} 字节）`);
+    return withSftp(async (sftp, target) => {
+      const resolved = await resolveRemotePath(sftp, remotePath);
+      if (mkdirp) {
+        await ensureRemoteDir(sftp, path.posix.dirname(resolved));
+      }
+      await new Promise((resolve, reject) => {
+        const writeStream = sftp.createWriteStream(resolved);
+        writeStream.on('error', reject);
+        writeStream.on('close', resolve);
+        writeStream.end(content, 'utf8');
+      });
+      return { target, path: resolved, bytes };
+    });
+  }
+
+  async function uploadPath(localPath, remotePath, { exclude } = {}) {
+    if (typeof localPath !== 'string' || !localPath.trim()) throw fail('本地路径无效');
+    const localAbs = path.resolve(localPath);
+    const localStat = await fs.lstat(localAbs).catch(() => null);
+    if (!localStat) throw fail(`本地路径不存在：${localAbs}`);
+    if (localStat.isSymbolicLink()) throw fail('出于安全考虑，暂不支持直接上传符号链接');
+
+    const skipNames = new Set(DEFAULT_UPLOAD_EXCLUDES);
+    if (Array.isArray(exclude)) {
+      for (const name of exclude) {
+        if (typeof name === 'string' && name.trim()) skipNames.add(name.trim());
+      }
+    }
+
+    return withSftp(async (sftp, target) => {
+      const resolvedRemote = await resolveRemotePath(sftp, remotePath);
+      if (localStat.isFile()) {
+        if (localStat.size > MAX_UPLOAD_TOTAL_BYTES) throw fail('单文件超过 100 MiB 上传上限');
+        await ensureRemoteDir(sftp, path.posix.dirname(resolvedRemote));
+        await pipeline(createReadStream(localAbs), sftp.createWriteStream(resolvedRemote));
+        return {
+          target,
+          type: 'file',
+          localPath: localAbs,
+          remotePath: resolvedRemote,
+          filesUploaded: 1,
+          skippedCount: 0,
+          totalBytes: localStat.size,
+        };
+      }
+      if (!localStat.isDirectory()) throw fail('仅支持上传普通文件或目录');
+
+      let filesUploaded = 0;
+      let skippedCount = 0;
+      let totalBytes = 0;
+
+      const walk = async (curLocal, curRemote) => {
+        await ensureRemoteDir(sftp, curRemote);
+        const entries = await fs.readdir(curLocal, { withFileTypes: true });
+        for (const entry of entries) {
+          if (skipNames.has(entry.name) || entry.isSymbolicLink()) {
+            skippedCount++;
+            continue;
+          }
+          const nextLocal = path.join(curLocal, entry.name);
+          const nextRemote = path.posix.join(curRemote, entry.name);
+          if (entry.isDirectory()) {
+            await walk(nextLocal, nextRemote);
+          } else if (entry.isFile()) {
+            const st = await fs.stat(nextLocal);
+            if (filesUploaded >= MAX_UPLOAD_FILES) throw fail(`上传文件数量超过上限（${MAX_UPLOAD_FILES}）`);
+            if (totalBytes + st.size > MAX_UPLOAD_TOTAL_BYTES) throw fail('目录上传总大小超过 100 MiB 上限');
+            await pipeline(createReadStream(nextLocal), sftp.createWriteStream(nextRemote));
+            filesUploaded++;
+            totalBytes += st.size;
+          } else {
+            skippedCount++;
+          }
+        }
+      };
+
+      await walk(localAbs, resolvedRemote);
+      return {
+        target,
+        type: 'directory',
+        localPath: localAbs,
+        remotePath: resolvedRemote,
+        filesUploaded,
+        skippedCount,
+        totalBytes,
+      };
+    });
+  }
+
+  async function downloadFile(remotePath, localPath) {
+    if (typeof localPath !== 'string' || !localPath.trim()) throw fail('本地保存路径无效');
+    const localAbs = path.resolve(localPath);
+    return withSftp(async (sftp, target) => {
+      const resolvedRemote = await resolveRemotePath(sftp, remotePath);
+      const stats = await sftpCall(sftp, 'stat', resolvedRemote);
+      if (!stats.isFile()) throw fail(`远程路径不是普通文件：${resolvedRemote}`);
+      if (stats.size > MAX_DOWNLOAD_BYTES) throw fail('远程文件超过 50 MiB 下载上限');
+      await fs.mkdir(path.dirname(localAbs), { recursive: true });
+      await pipeline(sftp.createReadStream(resolvedRemote), createWriteStream(localAbs));
+      return {
+        target,
+        remotePath: resolvedRemote,
+        localPath: localAbs,
+        bytes: stats.size,
+      };
+    });
+  }
+
   function disconnect() {
     ++epoch;
     stop();
+    cleanupAgentResources();
     activeTarget = null;
     if (client) {
       const current = client;
@@ -444,6 +825,11 @@ export function createSshService({ directory, safeStorage, confirmHost, notify =
     deleteServer,
     status: getStatus,
     run,
+    execCapture,
+    readRemoteFile,
+    writeRemoteFile,
+    uploadPath,
+    downloadFile,
     stop,
     disconnect,
   };

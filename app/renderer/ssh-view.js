@@ -14,6 +14,8 @@ function escapeShellSingleQuote(value) {
 export function initSshView(api) {
   const view = document.querySelector('#ssh-view');
   const badge = document.querySelector('#ssh-badge');
+  const indicator = document.querySelector('#btn-ssh-indicator');
+  const indicatorLabel = document.querySelector('#ssh-indicator-label');
   view.innerHTML = `
     <div class="ssh-subtabs-bar">
       <div class="set-subtabs ssh-subtabs" role="tablist" aria-label="远程连接导航">
@@ -62,7 +64,7 @@ export function initSshView(api) {
         <div class="ssh-peer"><strong id="ssh-target"></strong><button type="button" id="ssh-clear">清屏</button><button type="button" id="ssh-stop" disabled>停止</button></div>
         <pre id="ssh-output" class="terminal-output" tabindex="0" aria-label="远程命令输出"></pre>
         <form id="ssh-exec" class="terminal-command-form"><span>SSH</span><input id="ssh-command" autocomplete="off" spellcheck="false" required aria-label="远程命令" placeholder="在远程服务器上运行命令"><button type="submit">运行</button></form>
-        <small>每条命令独立执行。切换目录请使用 cd 路径 &amp;&amp; 命令。</small>
+        <small>已接入对话模型：现在可直接在对话中让 AI 查询服务器、排查日志、编辑配置或上传部署。每条手动命令独立执行。</small>
       </div>
     </div>
 
@@ -280,6 +282,17 @@ export function initSshView(api) {
     })[phase];
     badge.textContent = connected ? '已连接' : '';
     view.classList.toggle('ssh-connected', connected);
+    if (indicator) {
+      indicator.hidden = !connected;
+      const targetText = activeStatus?.host ? formatServerLabel(activeStatus) : (el('target')?.textContent || '');
+      const shortName = activeStatus?.name && activeStatus.name !== `${activeStatus.host}:${activeStatus.port}`
+        ? activeStatus.name
+        : (activeStatus?.host || targetText || '已连接');
+      if (indicatorLabel) indicatorLabel.textContent = `SSH · ${shortName}`;
+      indicator.title = targetText
+        ? `已连接 ${targetText} · 对话中的模型可直接调用远程命令与文件工具（点击管理）`
+        : '已连接远程服务器 · 对话中的模型可直接调用调试与部署（点击管理）';
+    }
 
     // 密钥登录模式下动态隐藏用户名与登录密码输入框
     el('cred-row').hidden = isKeyMode;
@@ -548,7 +561,13 @@ export function initSshView(api) {
     }
     if (event.type === 'connected' && event.status) {
       activeStatus = event.status;
-      renderServers();
+      if (event.status.host) {
+        el('target').textContent = formatServerLabel(event.status);
+        el('target').title = el('target').textContent;
+      }
+      if (phase === 'idle') phase = 'ready';
+      render();
+      void refreshServers();
     }
     if (event.type === 'output' && phase === 'running') output(event.data);
   });

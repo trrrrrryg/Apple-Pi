@@ -24,29 +24,30 @@ export function installTurnControls(session, runtime, getJournal = () => null) {
   const wrapped = new WeakSet();
   function protectTools() {
     for (const tool of agent.state?.tools ?? []) {
-      if (wrapped.has(tool.execute) || !["edit", "write", "bash"].includes(tool.name)) continue;
+      if (wrapped.has(tool.execute) || !["edit", "write", "bash", "ssh_exec"].includes(tool.name)) continue;
       const execute = tool.execute;
       tool.execute = async function(id, args, signal, ...rest) {
-        if (tool.name === "bash" && runtime.forbidCommands) throw new Error("用户禁止执行命令");
-        const targetPath = args?.path;
-        const key = tool.name === "bash" || !targetPath ? null : await fileIdentity(runtime.cwd, targetPath);
+        if ((tool.name === "bash" || tool.name === "ssh_exec") && runtime.forbidCommands) throw new Error("用户禁止执行命令");
+        const targetPath = tool.name === "ssh_exec" ? null : args?.path;
+        const key = tool.name === "bash" || tool.name === "ssh_exec" || !targetPath ? null : await fileIdentity(runtime.cwd, targetPath);
         const paused = Symbol();
         const run = async () => {
           if (runtime.pauseGate) return paused;
           if (runtime.abortRequested || signal?.aborted) throw new Error("任务已停止");
-          const point = tool.name !== "bash" && targetPath && runtime.runTiming
+          const isLocalEdit = tool.name !== "bash" && tool.name !== "ssh_exec";
+          const point = isLocalEdit && targetPath && runtime.runTiming
             ? await beginToolEdit(runtime, targetPath).catch(() => null) : null;
           if (runtime.abortRequested || signal?.aborted) throw new Error("用户已停止当前轮执行");
           const journal = getJournal();
           const event = { id, name: tool.name, args };
-          if (tool.name !== "bash") await journal?.beforeTool(runtime, event);
+          if (isLocalEdit) await journal?.beforeTool(runtime, event);
           let result;
           try { result = await execute.call(this, id, args, signal, ...rest); }
           catch (error) {
-            if (tool.name !== "bash") await journal?.afterTool(runtime, { ...event, error });
+            if (isLocalEdit) await journal?.afterTool(runtime, { ...event, error });
             throw error;
           }
-          if (tool.name !== "bash") await journal?.afterTool(runtime, { ...event, result });
+          if (isLocalEdit) await journal?.afterTool(runtime, { ...event, result });
           if (point) await finishToolEdit(point).catch(() => {});
           return result;
         };
@@ -63,7 +64,7 @@ export function installTurnControls(session, runtime, getJournal = () => null) {
   agent.beforeToolCall = async (ctx, signal) => {
     protectTools();
     await checkpoint(runtime, signal);
-    if (runtime.forbidCommands && ctx?.toolCall?.name === "bash") return { block: true, reason: "用户禁止执行命令" };
+    if (runtime.forbidCommands && ["bash", "ssh_exec"].includes(ctx?.toolCall?.name)) return { block: true, reason: "用户禁止执行命令" };
     return previous?.call(agent, ctx, signal);
   };
 }

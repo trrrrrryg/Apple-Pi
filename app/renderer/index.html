@@ -144,10 +144,6 @@
           <span id="active-task-title" class="workspace-task-title">新对话</span>
         </div>
         <div class="workspace-toolbar-right">
-          <button id="btn-ssh-indicator" class="top-icon-btn ssh-live-chip" type="button" hidden title="已连接远程服务器 · 对话中的模型可直接调用调试与部署（点击管理）">
-            <span class="ssh-live-dot" aria-hidden="true"></span>
-            <span id="ssh-indicator-label">SSH</span>
-          </button>
           <button id="btn-task-approval" class="top-icon-btn task-approval-chip" type="button" aria-haspopup="dialog" aria-controls="tool-approval-overlay" hidden>待确认</button>
           <div id="provider-quota" class="provider-quota hidden">
             <button id="btn-provider-quota" class="provider-quota-badge" type="button" aria-expanded="false" aria-controls="provider-quota-popover">
@@ -377,6 +373,10 @@
       <!-- 底部输入区 -->
       <footer class="composer">
         <div class="composer-inner">
+          <button id="btn-chat-scroll-bottom" class="chat-scroll-bottom-btn" type="button" hidden title="回到底部" aria-label="滚动到对话底部">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m4 6.5 4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>回到底部</span>
+          </button>
           <div id="task-queue" hidden>
             <span role="status" aria-atomic="true"></span>
             <button type="button" id="cancel-queue">取消排队</button>
@@ -613,6 +613,7 @@
           <button id="btn-browser-forward" class="browser-icon-btn" type="button" title="前进" aria-label="前进"><svg class="ui-btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M7 4.8 11.2 9 7 13.2" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <button id="btn-browser-reload" class="browser-icon-btn" type="button" title="刷新" aria-label="刷新"><svg class="ui-btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M14.2 9A5.2 5.2 0 1 1 12.6 5.2M14.2 3.8v2.8h-2.8" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
           <form id="browser-address-form" class="browser-address-form"><input id="browser-address" type="text" inputmode="url" autocomplete="off" spellcheck="false" value="https://www.bing.com" aria-label="网页地址" /></form>
+          <button id="btn-browser-open-external" class="browser-icon-btn" type="button" title="在外部默认浏览器中打开" aria-label="在外部默认浏览器中打开"><svg class="ui-btn-svg" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M10.5 3.5h4v4M14.2 3.8 8.5 9.5M13.5 10.5v3a1 1 0 0 1-1 1h-8a1 1 0 0 1-1-1v-8a1 1 0 0 1 1-1h3" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         </div>
         <webview id="internal-browser" class="internal-browser" partition="persist:pi-browser"></webview>
       </section>

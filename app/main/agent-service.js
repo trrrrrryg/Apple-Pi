@@ -111,7 +111,7 @@ const CUA_SETTINGS_FILE = "cua-settings.json";
 const CUA_SYSTEM_PROMPT = [
   "<apple-pi-cua>",
   "你具备高速原生 Windows 桌面操控（CUA）工具：窗口管理（cua_list_windows、cua_focus_window）、UI 控件直操（cua_ui_tree、cua_ui_act）、批量流水线（cua_batch）以及视觉坐标操作（cua_screenshot、cua_click、cua_move、cua_drag、cua_scroll、cua_type、cua_hotkey、cua_wait）。",
-  "仅当用户明确要求操控桌面应用或系统窗口时调用 cua_* 工具；纯文件读写、终端命令或内置网页任务优先使用对应专用工具。",
+  "仅当用户明确要求操控桌面应用或系统窗口时调用 cua_* 工具；纯文件读写、终端命令或网页任务优先使用对应专用工具（网页一律优先调用后台无抢鼠无抢焦的 browser_* CDP 内置浏览器工具，禁止用 cua_* 操控网页）。",
   "极速操作准则（大幅提速、避免多余轮次）：",
   "1. 切/唤起软件：优先用 cua_focus_window（支持中文名如“微信”、进程名如“Weixin”或 hwnd，能直接还原最小化与托盘常驻窗口；严禁用 bash 重新运行 Weixin.exe 以免多开登录界面，也勿盲点底部会放大位移的程序坞图标）。",
   "2. 免截屏直操优先：窗口切至前台后，优先用 cua_ui_tree 读取控件树或直接用 cua_ui_act 按控件名点击/输入（50ms 级、零坐标误差）；仅当软件自绘控件缺少无障碍名称或需要视觉核对时，再调用 cua_screenshot。",
@@ -124,7 +124,7 @@ const PLAN_POLICY_SETTINGS_FILE = "plan-policy.json";
 const THINKING_LEVELS = new Set(["off", "minimal", "low", "medium", "high", "xhigh", "max"]);
 const EXECUTION_MODES = new Set(["read-only", "ask", "auto"]);
 const LEGACY_PLAN_EXECUTION_MODE = "plan";
-const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "list", "ls", "glob", "web_search", "tavily_search", "searxng_search", "create_mermaid_diagram", "browser_inspect", ACTIVATE_AUTOMATION_TOOLS_NAME, ...CUA_READ_ONLY_TOOL_NAMES, ...SSH_READ_ONLY_TOOL_NAMES]);
+const READ_ONLY_TOOLS = new Set(["read", "grep", "find", "list", "ls", "glob", "web_search", "tavily_search", "searxng_search", "create_mermaid_diagram", "browser_inspect", "browser_screenshot", ACTIVATE_AUTOMATION_TOOLS_NAME, ...CUA_READ_ONLY_TOOL_NAMES, ...SSH_READ_ONLY_TOOL_NAMES]);
 const WRITE_OR_EXECUTE_TOOL_PATTERN = /(^|[_:-])(write|edit|patch|delete|remove|move|rename|mkdir|exec|bash|shell|terminal|command|install|git|run)([_:-]|$)/i;
 const SOFT_COMPACTION_IDLE_MS = 1_200;
 const DEFAULT_BASH_TIMEOUT_SEC = 120;
@@ -539,7 +539,7 @@ export class AgentService {
     if (mode === "read-only" || this._isReadOnlyTool(name)) return undefined;
 
     const approvalId = `approval-${randomUUID()}`;
-    const pageAction = ["browser_click", "browser_type", "browser_scroll"].includes(name);
+    const pageAction = ["browser_click", "browser_type", "browser_press_key", "browser_scroll"].includes(name);
     return new Promise((resolve) => {
       const settle = (result) => {
         if (!this.pendingApprovals.delete(approvalId)) return;
@@ -1983,7 +1983,7 @@ export class AgentService {
     const browserAutomationTools = createBrowserAutomationTools(async (action, payload, callId) => {
       if (this.browserOwner !== runtime || runtime.abortRequested) throw new Error("当前任务未持有浏览器");
       if (!this.runBrowserAutomation) throw new Error("浏览器自动化工作区不可用");
-      if (runtime.executionMode === "ask" && ["click", "type", "scroll"].includes(action)) {
+      if (runtime.executionMode === "ask" && ["click", "type", "press_key", "scroll"].includes(action)) {
         const approvalId = runtime.browserApprovals.get(callId);
         runtime.browserApprovals.delete(callId);
         const result = approvalId
@@ -2345,7 +2345,7 @@ export class AgentService {
             runtime.sshToolsActive = true;
           }
           if (runtime.sshToolsActive) {
-            sshContextPrompt = createSshContextPrompt(sshStatus, savedServers.length);
+            sshContextPrompt = createSshContextPrompt(sshStatus, savedServers);
           }
         } catch {
           // SSH 查询失败不影响普通本地对话

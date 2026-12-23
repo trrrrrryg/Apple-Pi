@@ -349,15 +349,59 @@ const PLAN_POLICY_LABELS = {
 
 /* ---------------- 工具 ---------------- */
 let _restoring = false;
-const CHAT_BOTTOM_THRESHOLD = 24;
+const CHAT_BOTTOM_THRESHOLD = 72;
+const btnChatScrollBottom = $("#btn-chat-scroll-bottom");
+let lastChatScrollTop = 0;
+let lastChatScrollHeight = 0;
+let userScrollIntentAt = 0;
+let bottomSettleFrame = 0;
+let bottomSettleTimer = 0;
 
 function isNearChatBottom() {
   return chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight <= CHAT_BOTTOM_THRESHOLD;
 }
 
-function scrollToBottom({ force = false } = {}) {
-  if (_restoring || (!force && !followLiveOutput)) return;
+function updateScrollBottomButton() {
+  if (!btnChatScrollBottom) return;
+  const dist = chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight;
+  btnChatScrollBottom.hidden = followLiveOutput || dist <= 160;
+}
+
+function pinChatBottomNow() {
   chatEl.scrollTop = chatEl.scrollHeight;
+  lastChatScrollTop = chatEl.scrollTop;
+  lastChatScrollHeight = chatEl.scrollHeight;
+  updateScrollBottomButton();
+}
+
+function scheduleBottomSettle() {
+  if (_restoring || !followLiveOutput) return;
+  if (!bottomSettleFrame) {
+    bottomSettleFrame = requestAnimationFrame(() => {
+      bottomSettleFrame = requestAnimationFrame(() => {
+        bottomSettleFrame = 0;
+        if (!_restoring && followLiveOutput) pinChatBottomNow();
+      });
+    });
+  }
+  window.clearTimeout(bottomSettleTimer);
+  bottomSettleTimer = window.setTimeout(() => {
+    bottomSettleTimer = 0;
+    if (!_restoring && followLiveOutput && chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight > 2) {
+      pinChatBottomNow();
+    }
+  }, 180);
+}
+
+function scrollToBottom({ force = false } = {}) {
+  if (_restoring) return;
+  if (force) followLiveOutput = true;
+  if (!followLiveOutput) {
+    updateScrollBottomButton();
+    return;
+  }
+  pinChatBottomNow();
+  scheduleBottomSettle();
 }
 
 let toolScrollFrame = 0;
@@ -366,13 +410,66 @@ function scheduleToolScroll() {
   const owner = renderedChatTaskId;
   toolScrollFrame = requestAnimationFrame(() => {
     toolScrollFrame = 0;
-    if (owner === renderedChatTaskId && !chatEl.querySelector(expandedDetail)) scrollToBottom();
+    if (owner === renderedChatTaskId && followLiveOutput) scrollToBottom();
   });
 }
 
-chatEl.addEventListener("scroll", () => {
-  followLiveOutput = isNearChatBottom();
+function markUserScrollIntent() {
+  userScrollIntentAt = Date.now();
+}
+
+chatEl.addEventListener("wheel", (event) => {
+  if (event.deltaY < 0) markUserScrollIntent();
+  else if (isNearChatBottom()) followLiveOutput = true;
+  else markUserScrollIntent();
 }, { passive: true });
+chatEl.addEventListener("touchstart", markUserScrollIntent, { passive: true });
+chatEl.addEventListener("touchmove", markUserScrollIntent, { passive: true });
+chatEl.addEventListener("pointerdown", markUserScrollIntent, { passive: true });
+chatEl.addEventListener("keydown", (event) => {
+  if (["ArrowUp", "PageUp", "Home"].includes(event.key)) markUserScrollIntent();
+}, { passive: true });
+
+chatEl.addEventListener("scroll", () => {
+  if (_restoring) return;
+  const curTop = chatEl.scrollTop;
+  const curHeight = chatEl.scrollHeight;
+  if (isNearChatBottom()) {
+    followLiveOutput = true;
+  } else {
+    const userScrolledUp = curTop < lastChatScrollTop - 2 && curHeight >= lastChatScrollHeight - 2;
+    const withinUserGesture = Date.now() - userScrollIntentAt < 450;
+    if (userScrolledUp || withinUserGesture) {
+      followLiveOutput = false;
+    }
+  }
+  lastChatScrollTop = curTop;
+  lastChatScrollHeight = curHeight;
+  updateScrollBottomButton();
+}, { passive: true });
+
+btnChatScrollBottom?.addEventListener("click", () => {
+  scrollToBottom({ force: true });
+});
+
+const chatFollowObserver = new MutationObserver(() => {
+  if (_restoring || !followLiveOutput) return;
+  if (chatEl.scrollHeight !== lastChatScrollHeight || chatEl.scrollHeight - chatEl.scrollTop - chatEl.clientHeight > 2) {
+    scheduleBottomSettle();
+  }
+});
+chatFollowObserver.observe(chatEl, { childList: true, subtree: true });
+
+if (typeof ResizeObserver === "function") {
+  const chatResizeObserver = new ResizeObserver(() => {
+    if (_restoring || !followLiveOutput) {
+      updateScrollBottomButton();
+      return;
+    }
+    scheduleBottomSettle();
+  });
+  chatResizeObserver.observe(chatEl);
+}
 // The sheet adds scrollable end space without resizing the transcript viewport.
 // Keep live output visible, but leave readers of earlier messages in place.
 const sheetVisibility = new MutationObserver(() => scrollToBottom());
@@ -2011,6 +2108,7 @@ function finalizeAiBlock({ clearPendingStatus = true } = {}) {
   currentThinkingCard = null;
   currentThinkingStartAt = 0;
   currentAiHasContent = false;
+  scrollToBottom();
 }
 
 /* ---------------- 工具调用步骤 ---------------- */
@@ -2059,10 +2157,18 @@ const TOOL_PRESENTATION = {
   cua_wait: { label: "等待响应", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在等待界面稳定", done: "等待完成" },
   ssh_status: { label: "SSH 状态", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在查询远程服务器状态", done: "查询了远程服务器状态" },
   ssh_connect: { label: "连接服务器", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在连接远程服务器", done: "连接了远程服务器" },
+  ssh_disconnect: { label: "断开服务器", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在断开远程服务器", done: "断开了远程服务器" },
   ssh_exec: { label: "远程命令", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在远程执行命令", done: "远程执行了命令" },
   ssh_read_file: { label: "读取远程文件", icon: TOOL_SVG_ICONS.ssh, kind: "read", running: "正在读取远程文件", done: "读取了远程文件" },
   ssh_write_file: { label: "写入远程文件", icon: TOOL_SVG_ICONS.ssh, kind: "write", running: "正在写入远程文件", done: "写入了远程文件" },
   ssh_transfer: { label: "远程传输", icon: TOOL_SVG_ICONS.ssh, kind: "terminal", running: "正在传输文件", done: "完成了文件传输" },
+  browser_open: { label: "打开网页", icon: TOOL_SVG_ICONS.search, kind: "search", running: "正在后台打开网页", done: "打开了网页" },
+  browser_inspect: { label: "读取网页", icon: TOOL_SVG_ICONS.read, kind: "read", running: "正在分析网页元素", done: "读取了网页快照" },
+  browser_click: { label: "点击网页", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在后台点击元素", done: "点击了网页元素" },
+  browser_type: { label: "填写网页", icon: TOOL_SVG_ICONS.write, kind: "write", running: "正在后台输入文本", done: "填写了网页内容" },
+  browser_press_key: { label: "网页按键", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在发送按键", done: "发送了按键" },
+  browser_scroll: { label: "滚动网页", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在滚动页面", done: "滚动了网页" },
+  browser_screenshot: { label: "网页截图", icon: TOOL_SVG_ICONS.cua, kind: "cua", running: "正在后台截取网页", done: "截取了网页画面" },
 };
 
 const SENSITIVE_TOOL_KEY = /api[_-]?key|token|secret|password|authorization|cookie|credential/i;
@@ -2181,12 +2287,20 @@ function getToolSummary(name, args) {
   if (normalized === "cua_list_windows") return "枚举可见窗口";
   if (normalized === "ssh_status") return "查看当前连接与已保存服务器";
   if (normalized === "ssh_connect") return compactToolText(args?.query ?? args?.serverId ?? "默认已保存服务器", 80);
+  if (normalized === "ssh_disconnect") return "断开当前 SSH 会话";
   if (normalized === "ssh_exec") return compactToolText(args?.command ?? "执行远程命令", 120);
   if (normalized === "ssh_read_file" || normalized === "ssh_write_file") return compactToolText(args?.remotePath ?? "未指定远程路径", 120);
   if (normalized === "ssh_transfer") {
     const dir = args?.direction === "download" ? "下载" : "上传";
     return compactToolText(`${dir} ${args?.localPath ?? ""} ⇄ ${args?.remotePath ?? ""}`, 120);
   }
+  if (normalized === "browser_open") return compactToolText(args?.url ?? "打开网页", 120);
+  if (normalized === "browser_inspect") return "采集页面快照与元素引用";
+  if (normalized === "browser_click") return compactToolText(args?.ref ?? args?.selector ?? "目标元素", 80);
+  if (normalized === "browser_type") return compactToolText(`${args?.ref ?? args?.selector ?? "输入框"} · ${args?.text ?? ""}`, 100);
+  if (normalized === "browser_press_key") return compactToolText(args?.key ?? "按键", 40);
+  if (normalized === "browser_scroll") return compactToolText(args?.direction ?? "bottom", 40);
+  if (normalized === "browser_screenshot") return "后台截取当前页面";
   return compactToolText((args?.query ?? args?.command ?? getToolPath(args)) || normalized || "执行操作");
 }
 
@@ -2778,6 +2892,7 @@ function renderChatEvent(event, taskId) {
       lastFinalizedAiRow = null;
       activeReadBatch = null;
       readToolEntries.clear();
+      scrollToBottom();
       break;
     case "compaction_start":
       contextProgress?.classList.add("is-compacting");
@@ -6128,7 +6243,6 @@ const toolApprovalDescription = $("#tool-approval-description");
 const toolApprovalArgs = $("#tool-approval-args");
 
 const btnTaskApproval = $("#btn-task-approval");
-$("#btn-ssh-indicator")?.addEventListener("click", () => openSettings("ssh"));
 const btnApproveTool = $("#btn-approve-tool");
 const btnDenyTool = $("#btn-deny-tool");
 const resolvingApprovals = new Set();
@@ -6200,7 +6314,7 @@ function showToolApproval(request) {
   let queue = toolApprovalsByTask.get(taskId);
   if (!queue) toolApprovalsByTask.set(taskId, queue = new Map());
   if (queue.has(request.approvalId)) return;
-  const pageTarget = ["browser_click", "browser_type", "browser_scroll"].includes(request.toolName)
+  const pageTarget = ["browser_click", "browser_type", "browser_press_key", "browser_scroll"].includes(request.toolName)
     ? browserGuard.capture() : null;
   queue.set(request.approvalId, { ...request, taskId, pageTarget });
   notifications.notify({taskId, title:tasks.find(t => t.id === taskId)?.title, kind:"approval"});
@@ -6490,7 +6604,7 @@ function setChangeReviewOpen(open) {
   if (!open) setChangeReviewView("review");
 }
 
-function setChangeReviewView(view) {
+function setChangeReviewView(view, { focus = true } = {}) {
   const showBrowser = view === "browser";
   const showTerminal = view === "terminal";
   turnReview.showPreview(view === "preview");
@@ -6505,7 +6619,7 @@ function setChangeReviewView(view) {
   if (showBrowser) {
     ensureInternalBrowserLoaded();
     updateBrowserNavigation();
-    internalBrowser?.focus();
+    if (focus) internalBrowser?.focus();
   }
   if (showTerminal) renderTerminalLocation();
 }
@@ -6698,72 +6812,42 @@ async function runBrowserAutomation(action, payload = {}, taskId) {
     if (!browserWebviewInitialized && !internalBrowser.getAttribute("src")) {
       await ensureInternalBrowserLoaded(url);
       if (browserAddress) browserAddress.value = url;
-      return { action: "navigate", url };
+      return { action: "navigate", engine: "cdp", url };
     }
     await ensureInternalBrowserLoaded(url);
     await internalBrowser.loadURL(url);
     if (browserAddress) browserAddress.value = url;
-    return { action: "navigate", url };
+    return { action: "navigate", engine: "cdp", url };
   }
   await ensureInternalBrowserLoaded();
   const identity = payload.approvalId ? browserGuard.consume(payload.approvalId, taskId, action) : null;
-  const serialized = JSON.stringify({ action, selector: payload.selector || "", text: payload.text || "" });
-  const script = `(() => {
-    const expectedPage = ${JSON.stringify(identity)};
-    const pageChanged = () => expectedPage && (${guestPageIdentity})().some((value, i) => value !== expectedPage[i]);
-    if (pageChanged()) return { pageChanged: true };
-    const request = ${serialized};
-    const visibleText = (value, limit = 240) => String(value || "").replace(/\\s+/g, " ").trim().slice(0, limit);
-    const findTarget = () => {
-      if (!request.selector) throw new Error("请先填写 CSS 选择器");
-      let target;
-      try { target = document.querySelector(request.selector); } catch { throw new Error("CSS 选择器格式无效"); }
-      if (!target) throw new Error("当前页面没有找到该元素");
-      target.scrollIntoView({ block: "center", inline: "nearest" });
-      return target;
-    };
-    if (request.action === "inspect") {
-      const interactive = [...document.querySelectorAll("a, button, input, textarea, select, [role='button']")]
-        .filter((element) => element.offsetParent !== null)
-        .slice(0, 12)
-        .map((element) => ({
-          tag: element.tagName.toLowerCase(),
-          label: visibleText(element.getAttribute("aria-label") || element.innerText || element.value || element.placeholder, 72),
-        }));
-      return {
-        action: "inspect",
-        title: document.title || "未命名页面",
-        url: location.href,
-        text: visibleText(document.body?.innerText, 520),
-        interactive,
-      };
+  if (typeof window.piAgent?.runBrowserCdpAction === "function" && typeof internalBrowser.getWebContentsId === "function") {
+    const webContentsId = internalBrowser.getWebContentsId();
+    let effectivePayload = payload;
+    if (action === "screenshot" && typeof internalBrowser.getBoundingClientRect === "function") {
+      const r = internalBrowser.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0) {
+        effectivePayload = {
+          ...payload,
+          bounds: {
+            x: Math.max(0, Math.round(r.left)),
+            y: Math.max(0, Math.round(r.top)),
+            width: Math.round(r.width),
+            height: Math.round(r.height),
+          },
+        };
+      }
     }
-    if (request.action === "click") {
-      const target = findTarget();
-      if (pageChanged()) return { pageChanged: true };
-      target.click();
-      return { action: "click", tag: target.tagName.toLowerCase(), label: visibleText(target.getAttribute("aria-label") || target.innerText || target.value, 96) };
-    }
-    if (request.action === "type") {
-      const target = findTarget();
-      if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target.isContentEditable)) throw new Error("目标元素不支持文本输入");
-      target.focus();
-      if (pageChanged()) return { pageChanged: true };
-      if (target.isContentEditable) target.textContent = request.text;
-      else target.value = request.text;
-      target.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: request.text }));
-      target.dispatchEvent(new Event("change", { bubbles: true }));
-      return { action: "type", tag: target.tagName.toLowerCase(), count: request.text.length };
-    }
-    if (request.action === "scroll") {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
-      return { action: "scroll", position: "bottom" };
-    }
-    throw new Error("不支持的浏览器自动化操作");
-  })()`;
-  const result = await internalBrowser.executeJavaScript(script, true);
-  if (result?.pageChanged) throw new Error(PAGE_CHANGED);
-  return result;
+    const result = await window.piAgent.runBrowserCdpAction({
+      webContentsId,
+      action,
+      payload: effectivePayload,
+      expectedPage: identity,
+    });
+    if (result?.pageChanged) throw new Error(PAGE_CHANGED);
+    return result;
+  }
+  throw new Error("内置浏览器原生 CDP 操控服务不可用");
 }
 
 async function performBrowserAutomation(action) {
@@ -6796,23 +6880,35 @@ async function performBrowserAutomation(action) {
 
 window.piAgent.onBrowserAutomationRequest?.(async ({ requestId, action, payload, taskId } = {}) => {
   if (!requestId) return;
+  const prevActive = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  const restoreHostFocus = () => {
+    if (!prevActive || prevActive === internalBrowser || !prevActive.isConnected) return;
+    if (document.activeElement === internalBrowser || document.activeElement === document.body) {
+      try { prevActive.focus({ preventScroll: true }); } catch {}
+    }
+  };
   try {
     if (!isChangeReviewOpen()) setChangeReviewOpen(true);
-    setChangeReviewView("browser");
-    setBrowserAutomationState("Agent 正在操作浏览器…");
+    setChangeReviewView("browser", { focus: false });
+    restoreHostFocus();
+    setBrowserAutomationState("Agent 正在后台操控浏览器（CDP）…");
     const result = await runBrowserAutomation(action, payload, taskId);
+    requestAnimationFrame(restoreHostFocus);
     if (action === "inspect") {
       const elements = result.interactive?.length
-        ? result.interactive.map((item) => `• ${item.tag}${item.label ? `  ${item.label}` : ""}`).join("\n")
+        ? result.interactive.map((item) => `• [${item.ref || "?"}] ${item.tag}${item.label ? `  ${item.label}` : ""}`).join("\n")
         : "未检测到可交互元素";
       setBrowserAutomationState(`Agent 已读取 ${result.interactive?.length || 0} 个可交互元素`, `${result.title}\n${result.url}\n\n${result.text || "页面没有可读取文本"}\n\n${elements}`);
     } else if (action === "navigate") {
       setBrowserAutomationState("Agent 已打开页面", result.url);
+    } else if (action === "screenshot") {
+      setBrowserAutomationState("Agent 已完成后台截图", result.url || "");
     } else {
       setBrowserAutomationState("Agent 操作完成", JSON.stringify(result));
     }
     await window.piAgent.resolveBrowserAutomation(requestId, result);
   } catch (error) {
+    requestAnimationFrame(restoreHostFocus);
     const message = String(error?.message ?? error);
     setBrowserAutomationState("Agent 浏览器操作未完成", message);
     if (message === PAGE_CHANGED) {
@@ -6867,6 +6963,21 @@ $("#browser-address-form")?.addEventListener("submit", (event) => {
 browserBack?.addEventListener("click", () => internalBrowser?.canGoBack?.() && internalBrowser.goBack());
 browserForward?.addEventListener("click", () => internalBrowser?.canGoForward?.() && internalBrowser.goForward());
 $("#btn-browser-reload")?.addEventListener("click", () => internalBrowser?.reload());
+$("#btn-browser-open-external")?.addEventListener("click", async () => {
+  const rawUrl = (() => {
+    try {
+      const current = internalBrowser?.getURL?.() || "";
+      if (current && current !== "about:blank") return current;
+    } catch {}
+    return browserAddress?.value?.trim() || activeBrowserTab()?.url || "https://www.bing.com";
+  })();
+  try {
+    const url = normalizeBrowserAddress(rawUrl);
+    await window.piAgent.openExternalUrl(url);
+  } catch (error) {
+    addError(`无法在外部浏览器打开：${error?.message ?? error}`);
+  }
+});
 $("#btn-browser-inspect")?.addEventListener("click", () => performBrowserAutomation("inspect"));
 $("#btn-browser-click")?.addEventListener("click", () => performBrowserAutomation("click"));
 $("#btn-browser-type")?.addEventListener("click", () => performBrowserAutomation("type"));

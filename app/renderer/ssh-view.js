@@ -14,8 +14,6 @@ function escapeShellSingleQuote(value) {
 export function initSshView(api) {
   const view = document.querySelector('#ssh-view');
   const badge = document.querySelector('#ssh-badge');
-  const indicator = document.querySelector('#btn-ssh-indicator');
-  const indicatorLabel = document.querySelector('#ssh-indicator-label');
   view.innerHTML = `
     <div class="ssh-subtabs-bar">
       <div class="set-subtabs ssh-subtabs" role="tablist" aria-label="远程连接导航">
@@ -282,17 +280,6 @@ export function initSshView(api) {
     })[phase];
     badge.textContent = connected ? '已连接' : '';
     view.classList.toggle('ssh-connected', connected);
-    if (indicator) {
-      indicator.hidden = !connected;
-      const targetText = activeStatus?.host ? formatServerLabel(activeStatus) : (el('target')?.textContent || '');
-      const shortName = activeStatus?.name && activeStatus.name !== `${activeStatus.host}:${activeStatus.port}`
-        ? activeStatus.name
-        : (activeStatus?.host || targetText || '已连接');
-      if (indicatorLabel) indicatorLabel.textContent = `SSH · ${shortName}`;
-      indicator.title = targetText
-        ? `已连接 ${targetText} · 对话中的模型可直接调用远程命令与文件工具（点击管理）`
-        : '已连接远程服务器 · 对话中的模型可直接调用调试与部署（点击管理）';
-    }
 
     // 密钥登录模式下动态隐藏用户名与登录密码输入框
     el('cred-row').hidden = isKeyMode;

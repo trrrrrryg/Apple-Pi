@@ -4711,3 +4711,33 @@ body:not(.in-subview) #active-task-title {
 .update-changes h4 { margin:0 0 10px; justify-content:space-between; font-size:15px; }
 #update-release-notes { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.8; }
 #btn-update-download { background:var(--accent,#2864d8); color:var(--on-accent,white); }
+
+.composer-inner { position: relative; }
+.chat-scroll-bottom-btn {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 12px);
+  transform: translateX(-50%);
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 560;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  backdrop-filter: blur(12px);
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 150ms ease, background-color 150ms ease;
+}
+.chat-scroll-bottom-btn[hidden] { display: none !important; }
+.chat-scroll-bottom-btn:hover {
+  background: var(--bg-soft);
+  transform: translateX(-50%) translateY(-1px);
+}

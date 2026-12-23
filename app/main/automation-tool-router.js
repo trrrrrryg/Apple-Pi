@@ -64,7 +64,7 @@ export function createActivateAutomationToolsTool({ onActivate, isCuaEnabled = (
         parts.push("CUA 桌面操控当前已在设置中关闭，无法启用桌面操控工具。");
       }
       if (activated.browser) {
-        parts.push("已启用内置浏览器自动化工具集（browser_*），现在可直接调用浏览器导航、检查与交互工具。");
+        parts.push("已启用内置浏览器 CDP 自动化工具集（browser_open / browser_inspect / browser_click / browser_type / browser_press_key / browser_scroll / browser_screenshot），全部在后台通过原生 CDP 执行，不会抢物理鼠标或窗口焦点。请先调用 browser_inspect 获取元素引用（e1, e2...），再执行交互。");
       }
       if (Array.isArray(activated.tools) && activated.tools.length) {
         parts.push(`当前可用自动化工具：${activated.tools.join(", ")}`);

@@ -1,4 +1,5 @@
-import { app, clipboard, dialog, shell } from "electron";
+import { app, clipboard, dialog, shell, webContents as electronWebContents } from "electron";
+import { createBrowserCdpService } from "./browser-cdp-service.js";
 import { createStore } from './plugin-store.js';
 import { loginGrok } from './grok-login.js';
 import { createCatalog } from './plugin-catalog.js';
@@ -295,6 +296,12 @@ export function registerFeatureIpc({ ipcMain, handleAgent, botService, cuaOverla
     await shell.openExternal(parsed.toString());
     return { ok: true };
   });
+
+  const browserCdp = createBrowserCdpService({
+    getWebContentsById: (id) => electronWebContents.fromId(id),
+    getHostWebContents: () => getWindow?.()?.webContents,
+  });
+  handleLocal("browser:cdpAction", async (payload = {}) => browserCdp.run(payload));
 
   ipcMain.handle("browser:automationResult", async (_e, { requestId, result, error } = {}) => {
     const pending = browserAutomationRequests.get(requestId);

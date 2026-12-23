@@ -303,11 +303,33 @@ test('ssh-tools expose safe status, saved connect, exec, file ops and prompt con
   assert.equal(fx.files.get('/tmp/hello.txt').toString(), 'hello remote');
 
   assert.equal(SSH_READ_ONLY_TOOL_NAMES.has('ssh_status'), true);
+  assert.equal(SSH_READ_ONLY_TOOL_NAMES.has('ssh_connect'), true);
+  assert.equal(SSH_READ_ONLY_TOOL_NAMES.has('ssh_disconnect'), true);
   assert.equal(SSH_READ_ONLY_TOOL_NAMES.has('ssh_read_file'), true);
   assert.equal(SSH_ACTION_TOOL_NAMES.has('ssh_exec'), true);
   assert.equal(SSH_ACTION_TOOL_NAMES.has('ssh_write_file'), true);
   assert.equal(SSH_ACTION_TOOL_NAMES.has('ssh_transfer'), true);
-  assert.equal(SSH_ACTION_TOOL_NAMES.has('ssh_connect'), true);
+
+  // Disconnect and confirm prompt lists saved server safely without password
+  const discRes = JSON.parse((await tools.ssh_disconnect.execute('7', {})).content[0].text);
+  assert.equal(discRes.connected, false);
+  const promptText = createSshContextPrompt(fx.service.status(), status1.savedServers);
+  assert.match(promptText, /线上生产服/);
+  assert.match(promptText, /自动连接/);
+  assert.ok(!promptText.includes('secret-pass'));
+
+  // Calling ssh_exec while disconnected auto-connects the sole saved server
+  const autoExecRes = await tools.ssh_exec.execute('8', { command: 'uptime' });
+  assert.ok(autoExecRes.content[0].text.includes('exitCode=0'));
+  assert.ok(autoExecRes.content[0].text.includes('uptime'));
+  assert.equal(fx.service.status().connected, true);
+
+  // Disconnect and verify ssh_read_file also auto-connects
+  await tools.ssh_disconnect.execute('9', {});
+  assert.equal(fx.service.status().connected, false);
+  const autoRead = await tools.ssh_read_file.execute('10', { remotePath: '/etc/demo.conf', server: '线上生产服' });
+  assert.ok(autoRead.content[0].text.includes('port=8080'));
+  assert.equal(fx.service.status().connected, true);
 });
 
 test('turn-controls blocks ssh_exec when forbidCommands is enabled', async () => {

@@ -168,6 +168,7 @@ contextBridge.exposeInMainWorld("piAgent", {
     return () => ipcRenderer.removeListener("bot:event", listener);
   },
   openExternalUrl: (url) => ipcRenderer.invoke("browser:openExternal", { url }),
+  runBrowserCdpAction: (payload) => ipcRenderer.invoke("browser:cdpAction", payload),
   resolveBrowserAutomation: (requestId, result, error) => ipcRenderer.invoke("browser:automationResult", { requestId, result, error }),
   detectLocalModels: () => ipcRenderer.invoke("localModels:detect"),
   connectLocalModelRuntime: (runtime) => ipcRenderer.invoke("localModels:connect", { runtime }),

@@ -1,4 +1,5 @@
 const recoveryRules = [
+  ["network", /Request timed out: 模型/i, "请核对已执行的操作后点击继续。若频繁超时，可在设置 → 通用中延长模型等待时间。"],
   ["quota", /insufficient[_ ]quota|quota exceeded|billing|credit balance|usage limit reached|额度不足|余额不足/i, "账户额度不足，请核对额度或切换模型。"],
   ["auth", /\b40[13]\b|invalid[_ ]api[_ ]key|unauthenticated|unauthorized|forbidden|no api key/i, "请检查模型凭据和访问权限。"],
   ["context", /context[_ ](?:length|window|overflow)|too many tokens|prompt is too long|上下文超限/i, "请压缩会话或选用更大上下文的模型。"],

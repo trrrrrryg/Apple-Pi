@@ -1,11 +1,31 @@
+import { historyImages } from "./chat-images.js";
+
+// Attachments are appended as separate lines. Preserve literal examples in
+// the prompt and remove at most one trailing file marker per embedded image.
+function withoutImageMarkers(text, count) {
+  const lines = text.split(/\r?\n/);
+  for (let i = lines.length - 1; i >= 0 && count; i--) {
+    if (/^<file name="[^"]+\.(?:png|jpe?g|gif|webp)"><\/file>$/i.test(lines[i])) {
+      lines[i] = "";
+      count--;
+    }
+  }
+  return lines.join("\n").trim();
+}
+
 function normalizeMessageHistory(messages, transformUserText = (text) => text) {
   return messages.flatMap((message) => {
     if (message?.role === "user") {
       const text = typeof message.content === "string"
         ? message.content
         : (message.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n");
-      const displayText = transformUserText(text);
-      return displayText ? [{ role: "user", text: displayText }] : [];
+      const images = Array.isArray(message.content) ? message.content.filter((part) => part?.type === "image" && typeof part.data === "string") : [];
+      const cleaned = transformUserText(text);
+      const displayText = images.length ? withoutImageMarkers(cleaned, images.length) : cleaned;
+      if (!displayText && !images.length) return [];
+      const row = { role: "user", text: displayText };
+      if (images.length) Object.defineProperty(row, historyImages, { value: images });
+      return [row];
     }
     if (message?.role === "assistant") {
       const entries = [];

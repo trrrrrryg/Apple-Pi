@@ -1,5 +1,5 @@
-export const DEFAULT_FIRST_EVENT_TIMEOUT_MS = 65_000;
-export const DEFAULT_IDLE_TIMEOUT_MS = 75_000;
+export const DEFAULT_FIRST_EVENT_TIMEOUT_MS = 180_000;
+export const DEFAULT_IDLE_TIMEOUT_MS = 300_000;
 export const DEFAULT_SLOW_NOTICE_MS = 25_000;
 
 function emptyUsage() {
@@ -26,172 +26,145 @@ function buildTimeoutMessage(model, partial, errorMessage) {
     timestamp: Date.now(),
   };
 }
+export function validateStreamTimeouts(value) {
+  const { firstEventSec, idleSec } = value ?? {};
+  if (![firstEventSec, idleSec].every(n => Number.isInteger(n) && n >= 30 && n <= 1800)) {
+    throw new Error("首次响应和流式静默时间必须是 30 到 1800 秒之间的整数");
+  }
+  return { firstEventSec, idleSec };
+}
 
-/**
- * 为 LLM 流式调用包装首包超时 + 流式静默看门狗。
- * - 首包超过 firstEventTimeoutMs 无响应，或流式过程中超过 idleTimeoutMs 无新事件时：
- *   主动中止底层卡死的 HTTP/SSE 连接，并向上游 agent-loop 返回标准 error 事件（带 "Request timed out"），
- *   使 SDK 重试机制或前端“继续”恢复流程能够接管，彻底避免无限期挂起。
- * - 若父级 signal 主动中止（用户点击停止），原样透传，不误报超时。
- */
+const expired = Symbol("expired");
+const cancelled = Symbol("cancelled");
+
+// The first deadline includes opening the transport. Only actual SDK progress
+// starts a fresh idle window. Cancellation must work even for a stuck iterator.
 export function wrapStreamWithWatchdog(baseStreamFn, config = {}) {
-  const firstEventTimeoutMs = Math.max(50, Number(config.firstEventTimeoutMs) || DEFAULT_FIRST_EVENT_TIMEOUT_MS);
-  const idleTimeoutMs = Math.max(50, Number(config.idleTimeoutMs) || DEFAULT_IDLE_TIMEOUT_MS);
-  const slowNoticeMs = Math.max(0, Number(config.slowNoticeMs ?? DEFAULT_SLOW_NOTICE_MS));
-  const onSlow = typeof config.onSlow === "function" ? config.onSlow : null;
-  const onTimeout = typeof config.onTimeout === "function" ? config.onTimeout : null;
-
   return async function watchedStreamFunction(model, context, options = {}) {
-    const parentSignal = options?.signal;
+    const limits = config.getTimeouts?.();
+    const firstMs = Math.max(50, limits?.firstEventSec * 1000 || Number(config.firstEventTimeoutMs) || DEFAULT_FIRST_EVENT_TIMEOUT_MS);
+    const idleMs = Math.max(50, limits?.idleSec * 1000 || Number(config.idleTimeoutMs) || DEFAULT_IDLE_TIMEOUT_MS);
+    const slowMs = Math.max(0, Number(config.slowNoticeMs ?? DEFAULT_SLOW_NOTICE_MS));
     const controller = new AbortController();
-    let userAborted = Boolean(parentSignal?.aborted);
-    const onParentAbort = () => {
-      userAborted = true;
-      controller.abort(parentSignal.reason ?? new Error("Operation was aborted"));
-    };
-    if (parentSignal) {
-      if (parentSignal.aborted) controller.abort(parentSignal.reason ?? new Error("Operation was aborted"));
-      else parentSignal.addEventListener("abort", onParentAbort, { once: true });
+    const parent = options.signal;
+    const started = performance.now();
+    let since = started, phase = "first_event", slow = false, nextNotice = slowMs;
+    let partial = null, final = null;
+    const limit = () => phase === "first_event" ? firstMs : idleMs;
+    function notify(name) {
+      const now = performance.now();
+      try {
+        config[name]?.({ phase, elapsedMs: now - started, waitMs: now - since,
+          timeoutMs: limit(), message: final?.errorMessage });
+      } catch { /* A status update must not terminate the stream. */ }
     }
 
-    const cleanupParentListener = () => {
-      try { parentSignal?.removeEventListener("abort", onParentAbort); } catch {}
-    };
-
-    const startedAt = Date.now();
-    let lastPartial = null;
-    let timedOutResult = null;
-    let seenProgress = false;
-
-    const makeTimeoutErrorText = (phase, timeoutMs) => {
-      const sec = Math.max(1, Math.round(timeoutMs / 1000));
-      return phase === "first_event"
-        ? `Request timed out: 模型超过 ${sec} 秒未返回响应，已自动断开卡死连接。`
-        : `Request timed out: 模型流式输出中断（超过 ${sec} 秒无新内容），已自动断开连接。`;
-    };
-
-    const triggerTimeout = (phase, timeoutMs) => {
-      const errorMessage = makeTimeoutErrorText(phase, timeoutMs);
-      timedOutResult = buildTimeoutMessage(model, lastPartial, errorMessage);
-      try { onTimeout?.({ phase, elapsedMs: Date.now() - startedAt, timeoutMs, message: errorMessage }); } catch {}
-      controller.abort(new Error(errorMessage));
-      return timedOutResult;
-    };
-
-    // 1. 等待底层 streamFunction 返回流对象（防止建连阶段卡死）
-    let slowTimer = null;
-    let openTimer = null;
-    let upstream = null;
-    try {
-      if (slowNoticeMs > 0 && slowNoticeMs < firstEventTimeoutMs) {
-        slowTimer = setTimeout(() => {
-          if (!userAborted && !timedOutResult) {
-            try { onSlow?.({ phase: "first_event", elapsedMs: Date.now() - startedAt }); } catch {}
+    async function waitFor(start) {
+      if (parent?.aborted) return cancelled;
+      const elapsed = performance.now() - since;
+      if (elapsed >= limit()) return expired;
+      let timer, notice, stop;
+      try {
+        const deadline = new Promise(resolve => {
+          stop = () => resolve(cancelled);
+          parent?.addEventListener("abort", stop, { once:true });
+          timer = setTimeout(() => resolve(expired), Math.ceil(limit() - elapsed));
+          if (slowMs > 0 && nextNotice < limit() && config.onSlow) {
+            const remind = () => {
+              slow = true;
+              notify("onSlow");
+              nextNotice = performance.now() - since + 15000;
+              if (nextNotice < limit()) notice = setTimeout(remind, 15000);
+            };
+            notice = setTimeout(remind, Math.max(0, nextNotice - elapsed));
           }
-        }, slowNoticeMs);
+        });
+        return await Promise.race([deadline, start()]);
+      } catch (error) {
+        if (parent?.aborted) return cancelled;
+        throw error;
+      } finally {
+        clearTimeout(timer);
+        clearTimeout(notice);
+        parent?.removeEventListener("abort", stop);
       }
-      upstream = await Promise.race([
-        Promise.resolve().then(() => baseStreamFn(model, context, { ...options, signal: controller.signal })),
-        new Promise((resolve) => {
-          openTimer = setTimeout(() => {
-            if (!userAborted) triggerTimeout("first_event", firstEventTimeoutMs);
-            resolve(null);
-          }, firstEventTimeoutMs);
-        }),
-      ]);
-    } catch (error) {
-      clearTimeout(slowTimer);
-      clearTimeout(openTimer);
-      cleanupParentListener();
-      throw error;
-    } finally {
-      clearTimeout(slowTimer);
-      clearTimeout(openTimer);
     }
 
-    if (timedOutResult) {
-      cleanupParentListener();
-      const synthetic = timedOutResult;
-      return {
-        async *[Symbol.asyncIterator]() {
-          yield { type: "error", reason: "error", error: synthetic };
-        },
-        async result() {
-          return synthetic;
-        },
-      };
+    function terminate(outcome) {
+      if (outcome === cancelled || parent?.aborted) {
+        final = { ...buildTimeoutMessage(model, partial, "Operation was aborted"), stopReason:"aborted" };
+        controller.abort(parent?.reason);
+        return;
+      }
+      const sec = Math.max(1, Math.round(limit() / 1000));
+      const detail = phase === "first_event" ? `模型超过 ${sec} 秒未返回响应`
+        : `模型流式输出中断（连续 ${sec} 秒未收到新内容）`;
+      final = buildTimeoutMessage(model, partial, "Request timed out: " + detail + "。");
+      notify("onTimeout");
+      controller.abort(new Error(final.errorMessage));
     }
 
-    // 2. 包装流迭代过程：每个事件都重置静默看门狗
-    let finalResolved = null;
-    const wrapped = {
+    const upstream = await waitFor(() => baseStreamFn(model, context, {
+      ...options, signal: parent ? AbortSignal.any([parent, controller.signal]) : controller.signal,
+      // Let the watchdog report the timeout before a provider's idle timer.
+      timeoutMs: Math.max(options.timeoutMs || 0, firstMs + idleMs + 5000),
+    }));
+    if (upstream === expired || upstream === cancelled) terminate(upstream);
+    let iterating = false, drain;
+    const watched = {
       async *[Symbol.asyncIterator]() {
-        const iterator = upstream[Symbol.asyncIterator]();
-        try {
-          while (true) {
-            const phase = seenProgress ? "idle" : "first_event";
-            const limitMs = seenProgress ? idleTimeoutMs : firstEventTimeoutMs;
-            let stepTimer = null;
-            let stepSlowTimer = null;
-            let stepTimedOut = false;
-
-            if (slowNoticeMs > 0 && slowNoticeMs < limitMs) {
-              stepSlowTimer = setTimeout(() => {
-                if (!userAborted && !timedOutResult) {
-                  try { onSlow?.({ phase, elapsedMs: Date.now() - startedAt }); } catch {}
-                }
-              }, slowNoticeMs);
-            }
-
-            let nextResult;
-            try {
-              nextResult = await Promise.race([
-                iterator.next(),
-                new Promise((resolve) => {
-                  stepTimer = setTimeout(() => {
-                    stepTimedOut = true;
-                    resolve({ done: true, value: undefined });
-                  }, limitMs);
-                }),
-              ]);
-            } catch (error) {
-              if (timedOutResult) {
-                yield { type: "error", reason: "error", error: timedOutResult };
-                return;
+        iterating = true;
+        if (!final) {
+          const iterator = upstream[Symbol.asyncIterator]();
+          try {
+            while (!final) {
+              const next = await waitFor(() => iterator.next());
+              if (next === expired || next === cancelled) {
+                terminate(next);
+                break;
               }
-              throw error;
-            } finally {
-              clearTimeout(stepTimer);
-              clearTimeout(stepSlowTimer);
+              if (next.done) {
+                if (typeof upstream.result !== "function") return;
+                const result = await waitFor(() => upstream.result());
+                if (result !== expired && result !== cancelled) { final = result; return; }
+                terminate(result);
+                break;
+              }
+              const event = next.value;
+              if (event?.partial) partial = event.partial;
+              if (event?.type && event.type !== "start") {
+                if (slow && !["done", "error"].includes(event.type)) notify("onResume");
+                slow = false;
+                nextNotice = slowMs;
+                phase = "idle";
+                since = performance.now();
+              }
+              if (event?.type === "done") final = event.message;
+              if (event?.type === "error") final = event.error;
+              yield event;
+              if (final) return;
             }
-
-            if (stepTimedOut && !userAborted) {
-              const errMsg = triggerTimeout(phase, limitMs);
-              finalResolved = errMsg;
-              try { iterator.return?.().catch(() => {}); } catch {}
-              yield { type: "error", reason: "error", error: errMsg };
-              return;
+          } finally {
+            if (!final) controller.abort();
+            if (controller.signal.aborted) {
+              try { Promise.resolve(iterator.return?.()).catch(() => {}); } catch {}
             }
-
-            if (nextResult.done) break;
-            const event = nextResult.value;
-            if (event?.partial) lastPartial = event.partial;
-            if (event?.type && event.type !== "start") seenProgress = true;
-            if (event?.type === "done" && event.message) finalResolved = event.message;
-            if (event?.type === "error" && event.error) finalResolved = event.error;
-            yield event;
           }
-        } finally {
-          cleanupParentListener();
         }
+        if (final?.stopReason === "error") yield {type:"error", reason:"error", error:final};
       },
       async result() {
-        if (timedOutResult) return timedOutResult;
-        if (finalResolved) return finalResolved;
-        if (typeof upstream?.result === "function") return upstream.result();
-        return lastPartial;
+        // SDK compaction requests only result(), without iterating events.
+        // Consume through the same deadlines instead of waiting indefinitely.
+        if (!final && !iterating && !drain) {
+          drain = (async () => {
+            for await (const _event of watched) { /* consume for progress */ }
+          })();
+        }
+        if (drain) await drain;
+        return final ?? (typeof upstream?.result === "function" ? upstream.result() : partial);
       },
     };
-    return wrapped;
+    return watched;
   };
 }

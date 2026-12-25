@@ -753,6 +753,18 @@
                   <option value="1">1</option><option value="2">2</option><option value="3" selected>3</option><option value="4">4</option><option value="5">5</option>
                 </select>
               </div>
+              <div class="general-setting-row stream-timeout-settings">
+                <div>
+                  <div class="general-setting-label">模型响应超时</div>
+                  <div class="general-setting-meta" id="stream-timeout-help">首次响应是开始输出前的等待时间，流式静默是两次输出之间的等待时间。可设为 30–1800 秒，保存后从下次请求起生效。</div>
+                  <div class="general-setting-meta" id="stream-timeout-status" role="status" aria-live="polite">正在读取…</div>
+                </div>
+                <div class="stream-timeout-controls">
+                  <label>首次响应 <input id="stream-first-event" type="number" min="30" max="1800" step="1" aria-describedby="stream-timeout-help stream-timeout-status" disabled></label>
+                  <label>流式静默 <input id="stream-idle" type="number" min="30" max="1800" step="1" aria-describedby="stream-timeout-help stream-timeout-status" disabled></label>
+                  <div class="set-row-actions"><button id="stream-timeout-save" class="general-setting-btn" type="button" disabled>保存</button><button id="stream-timeout-defaults" class="general-setting-btn" type="button" disabled>恢复默认</button></div>
+                </div>
+              </div>
               <div class="general-setting-row">
                 <div>
                   <label class="general-setting-label" for="settings-performance">性能模式</label>

@@ -1,3 +1,4 @@
+import { createChatImages } from "./chat-images.js";
 import { initPurge } from "./purge.js";
 import { initSshView } from './ssh-view.js';
 import { provisionalTitle, TaskTitle } from "./task-title.js";
@@ -986,6 +987,8 @@ function integrationIconMarkup(kind, className = "") {
   return `<svg class="mcp-line-icon${extraClass}" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><path d="M6 2.6v2.8M10 2.6v2.8M4.4 5.4h7.2v1.8a3.6 3.6 0 0 1-3.6 3.6v0a3.6 3.6 0 0 1-3.6-3.6V5.4ZM8 10.8v2.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 }
 
+const chatImages = createChatImages({open:openAttachmentImage, notify:showToast, localSource:attachmentImageSource});
+
 function addUserMsg(text, attachments = [], tags = [], pending = false) {
   if (!pending) collapseAndSealActivityGroup();
   hidePlaceholder();
@@ -1004,16 +1007,13 @@ function addUserMsg(text, attachments = [], tags = [], pending = false) {
   } else tagsEl.remove();
   const attachmentEl = row.querySelector(".message-attachments");
   attachments.forEach((attachment) => {
-    const item = document.createElement("div");
-    item.className = attachment.previewDataUrl ? "message-attachment has-image" : "message-attachment";
-    item.title = attachment.path || attachment.name || "";
-    if (attachment.previewDataUrl) {
-      const thumb = document.createElement("img");
-      thumb.className = "message-attachment-thumb";
-      thumb.src = attachment.previewDataUrl;
-      thumb.alt = attachment.name || "图片附件";
-      item.appendChild(thumb);
+    if (attachment.previewDataUrl || attachment.mimeType?.startsWith("image/")) {
+      attachmentEl.append(chatImages.thumbnail(attachment, currentTask()));
+      return;
     }
+    const item = document.createElement("div");
+    item.className = "message-attachment";
+    item.title = attachment.path || attachment.name || "";
     const label = document.createElement("span");
     label.className = "message-attachment-name";
     label.textContent = attachment.name;
@@ -1021,7 +1021,9 @@ function addUserMsg(text, attachments = [], tags = [], pending = false) {
     attachmentEl.appendChild(item);
   });
   if (attachments.length === 0) attachmentEl.remove();
-  row.querySelector(".bubble").textContent = text || `已附加 ${attachments.length} 个文件`;
+  if (!text && attachmentEl.querySelector(".has-image") && !attachmentEl.querySelector(".message-attachment-name")) {
+    row.querySelector(".bubble").remove();
+  } else row.querySelector(".bubble").textContent = text || `已附加 ${attachments.length} 个文件`;
   chatEl.appendChild(row);
   scrollToBottom({ force: true });
   return row;
@@ -1060,8 +1062,8 @@ const RUN_STAGE_LABELS = {
   stream_open: "模型已连接，正在生成…",
   first_thinking: "模型正在思考…",
   first_text: "模型正在回复…",
-  waiting_slow: "模型响应较慢，等待中（超时将自动断开重试）…",
-  stream_timeout: "单次调用超时无响应，已自动断开并尝试恢复…",
+  waiting_slow: "模型响应较慢，等待中…",
+  stream_timeout: "模型响应超时。",
 };
 
 function recordRunStageMetrics(event, taskId) {
@@ -1083,7 +1085,12 @@ function formatLatencyMs(ms) {
 }
 
 function handleDesktopRunStage(event) {
+  if (event?.stage === "stream_resumed") {
+    document.querySelectorAll(".stream-wait-notice").forEach(el => el.remove());
+    return;
+  }
   if (event?.stage === "complete") {
+    document.querySelectorAll(".stream-wait-notice").forEach(el => el.remove());
     const ttft = formatLatencyMs(event.firstOutputMs);
     const local = formatLatencyMs(event.localPrepMs);
     const conn = formatLatencyMs(event.connectMs);
@@ -1107,22 +1114,34 @@ function handleDesktopRunStage(event) {
   const sec = Number(event?.elapsedSec);
   const connectMs = Number(event?.connectMs);
   let text = label;
-  if (event?.stage === "waiting_slow" && Number.isFinite(sec) && sec > 0) {
-    text = `模型响应较慢（已等待 ${sec}s，超时将自动断开重试）…`;
+  if (event?.stage === "waiting_slow") {
+    const phase = event.phase === "idle" ? "正在等待模型继续输出" : "正在等待模型首次响应";
+    const elapsed = Number.isFinite(sec) && sec >= 0 ? `，已等待 ${sec} 秒` : "";
+    const timeout = Number(event.timeoutSec);
+    text = `${phase}${elapsed}${Number.isFinite(timeout) && timeout > 0 ? `，超时限制 ${timeout} 秒` : ""}。`;
   } else if (event?.stage === "stream_open" && Number.isFinite(connectMs) && connectMs > 0) {
     text = `模型已连接（${formatLatencyMs(connectMs)}），正在生成…`;
   }
-  const pending = pendingAgentStartRow?.querySelector(".agent-starting-status span:last-child");
-  if (pending) {
-    pending.textContent = text;
+  const isStallNotice = event?.stage === "waiting_slow" || event?.stage === "stream_timeout";
+  if (isStallNotice) {
+    const container = (currentAiRow || pendingAgentStartRow)?.querySelector(".msg-inner") ?? chatEl;
+    if (container) {
+      let notice = chatEl.querySelector(".stream-wait-notice");
+      if (!notice) {
+        notice = document.createElement("div");
+        notice.className = "stream-wait-notice";
+        notice.setAttribute("role", "status");
+        if (container === chatEl) chatEl.insertBefore(notice, chatEl.querySelector(".steer-pending"));
+        else container.appendChild(notice);
+      }
+      notice.textContent = text;
+      scrollToBottom();
+    }
     return;
   }
-  const isStallNotice = event?.stage === "waiting_slow" || event?.stage === "stream_timeout";
-  if (isStallNotice && currentThinkingCard) {
-    const previewEl = currentThinkingCard.querySelector(".thinking-live-preview");
-    if (previewEl) previewEl.textContent = text;
-  }
-  if (!currentAiRow || (currentAiHasContent && !isStallNotice)) return;
+  const pending = pendingAgentStartRow?.querySelector(".agent-starting-status span:last-child");
+  if (pending) { pending.textContent = text; return; }
+  if (!currentAiRow || currentAiHasContent) return;
   const status = currentAiRow.querySelector(".ai-status span:last-child");
   if (status) status.textContent = text;
 }
@@ -1663,6 +1682,7 @@ async function restoreTaskHistory(historyOverride = null) {
 function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurns) {
   const fragments = [];
   const assistantHistoryTexts = [];
+  const imageGroups = [];
   const historyToolArgs = new Map();
   const results = [];
   const finishedTurns = new Set();
@@ -1690,7 +1710,10 @@ function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurn
     if (message.role === "user") {
       if (historyTurn >= offset) appendHistoryMetrics(historyTurn);
       historyTurn += 1;
-      fragments.push(`<div class="msg-row user"><div class="msg-inner"><div class="bubble">${escapeHtml(message.text)}</div></div></div>`);
+      const images = message.images?.length
+        ? `<div class="message-attachments" data-images="${imageGroups.push(message.images) - 1}"></div>` : "";
+      const bubble = message.text ? `<div class="bubble">${escapeHtml(message.text)}</div>` : "";
+      fragments.push(`<div class="msg-row user"><div class="msg-inner">${images}${bubble}</div></div>`);
     }
     if (message.role === "assistant") {
       const historyIndex = assistantHistoryTexts.push(message.text) - 1;
@@ -1743,6 +1766,9 @@ function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurn
   });
   if (historyTurn >= offset) appendHistoryMetrics(historyTurn);
   page.innerHTML = fragments.join("");
+  for (const group of page.querySelectorAll(".message-attachments[data-images]")) {
+    for (const image of imageGroups[group.dataset.images]) group.append(chatImages.thumbnail(image, task));
+  }
   page.querySelectorAll(".ai-block[data-history-index]").forEach((block) => {
     renderAssistantContent(block, assistantHistoryTexts[Number(block.dataset.historyIndex)] ?? "");
   });
@@ -2092,6 +2118,7 @@ function finalizeAiBlock({ clearPendingStatus = true } = {}) {
   if (currentAiRow) {
     const completedRow = currentAiRow;
     renderAssistantContent(currentAiTextEl, currentAiText);
+    completedRow.querySelector(".stream-wait-notice")?.remove();
     const status = completedRow.querySelector(".ai-status");
     if (status) status.remove(); // 完成后移除状态行
     const visibleText = stripPlanPayload(currentAiText).trim();
@@ -2705,7 +2732,7 @@ function handleEvent(event) {
   const turn = activeTurnMetrics.get(taskId);
   const stage = event.type === "desktop_run_stage" ? ({
     accepted:"准备中", preparing_attachments:"检查附件", requesting_model:"连接模型", first_thinking:"思考中",
-    first_text:"生成中", waiting_slow:"等待响应", stream_timeout:"连接超时", complete:""
+    first_text:"生成中", waiting_slow:"等待响应", stream_timeout:"连接超时", stream_resumed:"生成中", complete:""
   })[event.stage] : event.type === "tool_execution_start" ? ({
     read:"读取文件",write:"写入文件",edit:"编辑文件",bash:"执行命令",plan_replan:"调整计划",plan_update:"更新计划"
   }[event.toolName] || "使用工具") : event.type === "auto_retry_start" ? "正在重连" :
@@ -2735,6 +2762,10 @@ function handleEvent(event) {
       if (turn) turn.turn++;
       if (text || ticket) publishChatEvent(taskId, {type:"desktop_steer", text, ticket});
     }
+    if (turn && !turn.userStarted && Array.isArray(content)) {
+      const parts = content.filter(part => part.type === "image");
+      if (parts.length) publishChatEvent(taskId, { type:"desktop_sent_images", turn, parts });
+    }
     if (turn) turn.userStarted = true;
   }
   if (event.type === "sub_bot_progress") {
@@ -2746,7 +2777,7 @@ function handleEvent(event) {
     case "desktop_run_stage":
       recordRunStageMetrics(event, taskId);
       if (event.stage === "complete" && turn?.agentEnded && event.status === "completed") finishTurnMetrics(taskId);
-      if (!RUN_STAGE_LABELS[event.stage]) return;
+      if (!RUN_STAGE_LABELS[event.stage] && !["stream_resumed", "complete"].includes(event.stage)) return;
       break;
     case "agent_start":
       if (queuedTasks.delete(taskId)) renderTaskList();
@@ -2801,6 +2832,10 @@ function renderChatEvent(event, taskId) {
       event.turn.userRow = addUserMsg(event.text, event.turn.draft.attachments, event.turn.draft.tags);
       showAgentStartingStatus();
       break;
+    case "desktop_sent_images":
+      if (event.turn.userRow) void chatImages.bindSent(event.turn.userRow, event.parts, currentTask())
+        .catch(() => showToast("图片暂时只能从原文件打开"));
+      break;
     case "desktop_pending_steer": {
       const ticket = event.ticket;
       if (ticket.failed) break;
@@ -2854,6 +2889,7 @@ function renderChatEvent(event, taskId) {
     case "message_end": {
       const msg = event.message;
       if (msg?.role === "assistant") {
+        chatEl.querySelector(":scope > .stream-wait-notice")?.remove();
         const text = (msg.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
         if (text.length > currentAiText.length && text.startsWith(currentAiText)) appendAiText(text.slice(currentAiText.length));
         finalizeAiBlock();
@@ -7445,6 +7481,7 @@ function openSettings(tab = "general") {
   settingsOverlay.setAttribute("aria-hidden", "false");
   settingsButton.setAttribute("aria-expanded", "true");
   switchSetTab(tab)?.focus();
+  void refreshStreamTimeouts();
 }
 
 function closeSettings() {
@@ -7457,6 +7494,44 @@ function closeSettings() {
   settingsButton.setAttribute("aria-expanded", "false");
   (restoreSettingsFocus?.isConnected ? restoreSettingsFocus : settingsButton).focus();
 }
+
+const streamTimeoutFields = [$("#stream-first-event"), $("#stream-idle")];
+const streamTimeoutButtons = [$("#stream-timeout-save"), $("#stream-timeout-defaults")];
+const streamTimeoutStatus = $("#stream-timeout-status");
+function setStreamTimeoutBusy(busy) {
+  [...streamTimeoutFields, ...streamTimeoutButtons].forEach(el => { el.disabled = busy; });
+}
+function displayStreamTimeouts(settings) {
+  streamTimeoutFields[0].value = settings.firstEventSec;
+  streamTimeoutFields[1].value = settings.idleSec;
+}
+async function refreshStreamTimeouts() {
+  setStreamTimeoutBusy(true);
+  streamTimeoutStatus.textContent = "正在读取…";
+  try {
+    displayStreamTimeouts(await window.piAgent.getStreamTimeouts());
+    streamTimeoutStatus.textContent = "";
+    setStreamTimeoutBusy(false);
+  } catch {
+    streamTimeoutStatus.textContent = "读取失败，请重新打开设置重试。";
+  }
+}
+async function saveStreamTimeouts(settings) {
+  if (!Object.values(settings).every(value => Number.isInteger(value) && value >= 30 && value <= 1800)) {
+    streamTimeoutStatus.textContent = "请输入 30–1800 之间的整数秒数。";
+    return;
+  }
+  setStreamTimeoutBusy(true);
+  streamTimeoutStatus.textContent = "正在保存…";
+  try {
+    displayStreamTimeouts(await window.piAgent.setStreamTimeouts(settings));
+    streamTimeoutStatus.textContent = "已保存，下次模型请求起生效。";
+  } catch {
+    streamTimeoutStatus.textContent = "保存失败，请重试。";
+  } finally { setStreamTimeoutBusy(false); }
+}
+streamTimeoutButtons[0].addEventListener("click", () => saveStreamTimeouts({ firstEventSec: Number(streamTimeoutFields[0].value), idleSec: Number(streamTimeoutFields[1].value) }));
+streamTimeoutButtons[1].addEventListener("click", () => saveStreamTimeouts({ firstEventSec: 180, idleSec: 300 }));
 
 function renderMermaidDiagramToggle() {
   if (!mermaidDiagramToggle) return;

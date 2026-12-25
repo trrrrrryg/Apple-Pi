@@ -23,8 +23,12 @@ function fixture() {
       const start = end - 50;
       return { messages: Array.from({ length: 50 }, (_, i) => ({
         role: i % 2 ? 'assistant' : 'user', text: `对话 ${start + i}`, stopReason: 'stop',
+        ...(start + i === 900 ? { images: [{ id: 'history-image', mimeType: 'image/png' }] } : {}),
       })), omittedTurns: start / 2, hasMore: start > 0, cursor: { before: start } };
     },
+    getChatImage: async (request) => { (window.imageRequests ??= []).push(request); return window.originalImage; },
+    copyChatImage: async (source) => { window.copiedImage = source; return { ok: true }; },
+    saveChatImage: async (source) => { window.savedImage = source; return { ok: true }; },
     getState: async () => ({ taskId: active }),
     resolveAttachmentPaths: async paths => paths.map(path=>({path})),
     selectAttachments: async () => [{name:'示例.png',path:'C:/demo/示例.png',mimeType:'image/png'}, {name:'资料.pdf',path:'C:/demo/资料.pdf'}],
@@ -32,6 +36,8 @@ function fixture() {
     getProjectMemory: async () => ({ text: '原有约定', enabled: true, revision: 'test' }),
     getUpdateStatus: async () => ({ enabled: true }),
     getMermaidDiagramSettings: async () => ({ enabled: true }),
+    getStreamTimeouts: async () => window.timeoutSettings ?? { firstEventSec: 180, idleSec: 300 },
+    setStreamTimeouts: async settings => { if (window.failTimeoutSave) throw Error('save failed'); return window.timeoutSettings = settings; },
     prompt: async (text, files, scope) => {
       window.scope = scope;
       window.sentFiles = files;
@@ -56,6 +62,7 @@ function fixture() {
     get: (target, name) => target[name] || (name.startsWith('on')
       ? (fn) => { callbacks[name] = fn; return () => {}; } : async () => []),
   });
+  window.originalImage = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX8AAAAASUVORK5CYII=';
   window.mock = { callbacks, recover: () => resolveScan({ index: { tasks, projects } }) };
 }
 
@@ -76,6 +83,18 @@ async function verify() {
   assert(chat.querySelectorAll('.msg-row:not(.turn-metrics-row)').length === 50, '首屏数量错误');
   assert($('[data-turn-metric]').dataset.turnMetric === '475', '统计编号偏移');
   assert(chat.innerText.includes('对话 999'), '缺失最新一轮');
+  $('#btn-open-settings').click();
+  await until(() => !$('#stream-first-event').disabled, '超时设置未加载');
+  assert($('#stream-first-event').value === '180' && $('#stream-idle').value === '300', '默认超时错误');
+  $('#stream-first-event').value = '29'; $('#stream-timeout-save').click();
+  assert($('#stream-timeout-status').textContent.includes('整数'), '无效秒数未提示');
+  $('#stream-first-event').value = '240'; $('#stream-idle').value = '360'; $('#stream-timeout-save').click();
+  await until(() => window.timeoutSettings?.firstEventSec === 240 && !$('#stream-timeout-save').disabled, '超时未保存');
+  window.failTimeoutSave = true; $('#stream-timeout-defaults').click();
+  await until(() => $('#stream-timeout-status').textContent.includes('失败'), '保存失败未提示');
+  window.failTimeoutSave = false; $('#stream-timeout-defaults').click();
+  await until(() => window.timeoutSettings?.firstEventSec === 180 && !$('#stream-timeout-save').disabled, '恢复默认失败');
+  $('#btn-close-settings').click();
   recover();
   await frame();
   {
@@ -225,6 +244,15 @@ async function verify() {
     delta(chunk);
     await frame();
   }
+  event('desktop_run_stage', {stage:'waiting_slow', phase:'idle', elapsedSec:42, timeoutSec:300});
+  assert($('.stream-wait-notice')?.textContent.includes('42 秒') && $('.stream-wait-notice').textContent.includes('300 秒'), '流式静默提示错误');
+  assert(!$('.stream-wait-notice').textContent.includes('重试'), '等待提示错误承诺重试');
+  assert(chat.innerText.includes('console.log(1)'), '等待提示覆盖了已有内容');
+  event('desktop_run_stage', {stage:'stream_resumed'});
+  assert(!$('.stream-wait-notice'), '恢复后等待提示未清除');
+  event('desktop_run_stage', {stage:'stream_timeout'});
+  assert($('.stream-wait-notice') && !$('.stream-wait-notice').textContent.includes('重试'), '超时提示错误承诺重试');
+  event('desktop_run_stage', {stage:'stream_resumed'});
   const code = $('.code-block');
   const diagram = $('.mermaid-diagram');
   assert(code && diagram && code.querySelector('code').textContent === 'console.log(1)', '闭合代码或图表缺失');
@@ -245,6 +273,32 @@ async function verify() {
   await frame();
   assert(chat.innerText.includes('对话 900'), '翻页未追加更早的消息');
   assert(Math.abs(anchor.getBoundingClientRect().top - top) < 2, '历史锚点漂移');
+  const imageRow = [...chat.querySelectorAll('.msg-row.user')].find(row => row.textContent.includes('对话 900'));
+  const imageButton = imageRow?.querySelector('.message-attachment.has-image');
+  assert(imageButton && !imageRow.querySelector('.message-attachment-name') && imageRow.querySelector('.bubble')?.textContent === '对话 900', '历史图片或正文显示错误');
+  imageButton.scrollIntoView();
+  await until(() => imageButton.querySelector('img').naturalWidth > 0, '历史图片缩略图未加载');
+  const openImage = async () => {
+    await until(() => $('.attachment-viewer[open] img')?.src === window.originalImage, '未打开原图');
+    $('.attachment-viewer button').click();
+    await until(() => !$('.attachment-viewer'), '图片预览未关闭');
+  };
+  imageButton.click();
+  await openImage();
+  const menuAction = label => {
+    $('#input').focus({preventScroll:true});
+    imageButton.dispatchEvent(new MouseEvent('contextmenu', { bubbles:true, cancelable:true, clientX:100, clientY:100 }));
+    const action = [...document.querySelectorAll('.chat-image-menu [role=menuitem]')].find(item => item.textContent === label);
+    assert(action, `缺少图片操作 ${label}`);
+    action.click();
+  };
+  menuAction('打开');
+  await openImage();
+  menuAction('复制');
+  await until(() => window.copiedImage === window.originalImage, '复制未使用原图');
+  menuAction('下载');
+  await until(() => window.savedImage === window.originalImage, '下载未使用原图');
+  assert(window.imageRequests.every(request => request.taskId === 'a' && request.sessionFile === 'a' && request.id === 'history-image'), '历史图片请求定位错误');
   const scroll = chat.scrollTop;
   delta('尾');
   event('message_end', { message: { role: 'assistant', content: [{ type: 'text', text: prefix + text + '尾' }] } });
@@ -777,7 +831,8 @@ if (process.versions.electron) {
       delete env.NODE_TEST_CONTEXT;
       await fs.writeFile(path.join(temp, 'package.json'), JSON.stringify({ name: 'ui-smoke', main: 'index.cjs' }));
       await fs.writeFile(path.join(temp, 'index.cjs'), `import(${JSON.stringify(import.meta.url)}).catch(e=>{console.error(e);process.exit(1)})`);
-      const result = spawnSync(binary, [temp, `--user-data-dir=${path.join(temp, 'profile')}`], {
+      // Keep the transparent test window rendering on machines without an active GPU surface.
+      const result = spawnSync(binary, [temp, '--disable-gpu', '--disable-backgrounding-occluded-windows', `--user-data-dir=${path.join(temp, 'profile')}`], {
         env, stdio: 'inherit', timeout: 150000, windowsHide: true,
       });
       if (result.error) throw result.error;

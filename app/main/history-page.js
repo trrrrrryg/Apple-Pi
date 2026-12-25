@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { imageReferences } from './chat-images.js';
 
 function boundary(session, history, offset) {
   const message = history[offset];
@@ -22,7 +23,7 @@ export function historyPage(session, history, cursor = null) {
     if (omittedTurns && Object.hasOwn(history[i], 'usage')) priorUsage = history[i].usage;
   }
   return {
-    messages: history.slice(start, end), omittedTurns, priorUsage, hasMore: start > 0,
+    messages: history.slice(start, end).map(imageReferences), omittedTurns, priorUsage, hasMore: start > 0,
     cursor: start > 0 ? { before: start, anchor: boundary(session, history, start) } : null,
   };
 }

@@ -7,6 +7,7 @@ import { getEnvironmentStatus } from "./environment-service.js";
 import { historyPage } from './history-page.js';
 import { extractSessionEvents, historyFromSessionEvents } from "./session-history.js";
 import { removeLegacyStyle } from "./reply-style.js";
+import { createImageHistoryReader, findHistoryImage, parseChatImage } from "./chat-images.js";
 
 const MAX_PASTED_IMAGE_BYTES = 10 * 1024 * 1024;
 const PASTED_IMAGE_EXTENSIONS = new Map([
@@ -265,6 +266,33 @@ export function registerSessionIpc({ ipcMain, handleAgent, taskIndexService, get
   });
   handleAgent("agent:getHistoryForSession", async (agentService, _event, { sessionFile } = {}) => {
     return agentService.getHistoryForSessionFile(sessionFile);
+  });
+  const readImageHistory = createImageHistoryReader();
+  handleAgent("agent:getChatImage", async (agentService, _event, { taskId, sessionFile, id } = {}) => {
+    if (!/^[a-f0-9]{64}$/.test(id || "")) throw new Error("无效的图片标识");
+    const runtime = typeof taskId === "string" && taskId ? agentService.getRuntime(taskId) : null;
+    const found = runtime && runtime.taskId === taskId ? findHistoryImage(agentService.getHistory(taskId), id) : null;
+    if (found) return found;
+    if (typeof sessionFile !== "string" || !sessionFile.trim()) return null;
+    const history = await readImageHistory(sessionFile, file => agentService.getHistoryForSessionFile(file));
+    return findHistoryImage(history, id);
+  });
+  ipcMain.handle("chat:saveImage", async (_event, dataUrl) => {
+    const image = parseChatImage(dataUrl);
+    const result = await dialog.showSaveDialog(getWindow(), {
+      title: "保存图片", defaultPath: `图片.${image.extension}`,
+      filters: [{ name: image.mimeType, extensions: [image.extension] }],
+    });
+    if (result.canceled || !result.filePath) return { canceled: true };
+    await fs.writeFile(result.filePath, image.buffer);
+    return { ok: true };
+  });
+  ipcMain.handle("chat:copyImage", async (_event, dataUrl) => {
+    const image = parseChatImage(dataUrl);
+    const native = nativeImage.createFromBuffer(image.buffer);
+    if (native.isEmpty()) return { ok: false };
+    clipboard.writeImage(native);
+    return { ok: true };
   });
 
   handleAgent("agent:getConversationInfo", async (agentService) => agentService.getConversationInfo());

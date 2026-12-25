@@ -5,6 +5,20 @@ import { recoveryState } from "../main/request-recovery.js";
 
 const mockModel = { api: "openai-completions", provider: "demo", id: "demo-model" };
 
+test("summary callers using result alone share the same idle watchdog", { timeout:2000 }, async () => {
+  const watched = wrapStreamWithWatchdog(() => ({
+    async *[Symbol.asyncIterator]() {
+      yield {type:"text_delta", delta:"x"};
+      await new Promise(() => {});
+    },
+    result: () => new Promise(() => {}),
+  }), {idleTimeoutMs:60});
+  const stream = await watched(mockModel, {});
+  const [one, two] = await Promise.all([stream.result(), stream.result()]);
+  assert.equal(one, two);
+  assert.match(one.errorMessage, /流式输出中断/);
+});
+
 test("watchdog aborts hung request before first event and emits retryable timeout error", async () => {
   let slowFired = 0;
   let timeoutFired = 0;
@@ -141,4 +155,59 @@ test("watchdog respects explicit parent abort without reporting timeout", async 
 
   assert.equal(timeoutFired, 0);
   assert.equal(events.length, 0);
+});
+
+test("opening and start markers share one first-response deadline", async () => {
+  const stages = [];
+  const watched = wrapStreamWithWatchdog(async () => {
+    await new Promise(resolve => setTimeout(resolve, 85));
+    return {
+      async *[Symbol.asyncIterator]() {
+        yield {type:"start"};
+        await new Promise(resolve => setTimeout(resolve, 100));
+        yield {type:"done", message:{stopReason:"stop"}};
+      },
+    };
+  }, { firstEventTimeoutMs:145, slowNoticeMs:25,
+    onSlow: e => stages.push(e.phase), onTimeout:e => stages.push(e.phase) });
+  const stream = await watched(mockModel, {});
+  const events = await Array.fromAsync(stream);
+  assert.equal(events.at(-1).type, "error");
+  assert.deepEqual(stages, ["first_event","first_event"]);
+});
+
+test("slow streams recover without truncating content and read limits per request", async () => {
+  let limits = { firstEventSec:180, idleSec:300 };
+  const seen = [];
+  const watched = wrapStreamWithWatchdog(() => ({
+    async *[Symbol.asyncIterator]() {
+      await new Promise(resolve => setTimeout(resolve, 40));
+      yield {type:"thinking_delta", delta:"x"};
+      await new Promise(resolve => setTimeout(resolve, 40));
+      yield {type:"text_delta", delta:"y"};
+      yield {type:"done", message:{stopReason:"stop"}};
+    },
+  }), { slowNoticeMs:15, getTimeouts:() => limits,
+    onSlow:e => seen.push(e.timeoutMs), onResume:e => seen.push(e.phase) });
+  const stream = await watched(mockModel, {});
+  limits = { firstEventSec:240, idleSec:480 };
+  for (const s of [stream, await watched(mockModel, {})]) {
+    assert.deepEqual((await Array.fromAsync(s)).map(e => e.type), ["thinking_delta","text_delta","done"]);
+  }
+  assert.deepEqual(seen,[180000,"first_event",300000,"idle",240000,"first_event",480000,"idle"]);
+});
+
+test("cancel interrupts uncooperative open, iterator and result immediately", {timeout:2000}, async () => {
+  const never = () => new Promise(() => {});
+  for (const stage of ["open","next","result"]) {
+    const parent = new AbortController();
+    const watched = wrapStreamWithWatchdog(() => stage === "open" ? never() : {
+      async *[Symbol.asyncIterator]() { if (stage === "next") await never(); },
+      result:never,
+    });
+    setTimeout(() => parent.abort(), 25);
+    const stream = await watched(mockModel, {}, {signal:parent.signal});
+    assert.deepEqual(await Array.fromAsync(stream), []);
+    assert.equal((await stream.result()).stopReason, "aborted");
+  }
 });

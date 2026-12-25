@@ -39,7 +39,7 @@ import { AuthStorage, PI_MODEL_DATA_DIR } from "./pi-sdk-adapter.js";
 import { COMPACTION_GUIDANCE, installRequestContext, loadProjectReference } from "./request-context.js";
 import { DESKTOP_RESPONSE_STYLE_SYSTEM_PROMPT, removeLegacyStyle } from './reply-style.js';
 import { beginIntentTurn, boundSdkRetries, guardContinuation, guardIntent, guardToolLoop, lastUserText, recoveryState, reserveInvocation } from "./request-recovery.js";
-import { wrapStreamWithWatchdog } from "./stream-watchdog.js";
+import { DEFAULT_FIRST_EVENT_TIMEOUT_MS, DEFAULT_IDLE_TIMEOUT_MS, validateStreamTimeouts, wrapStreamWithWatchdog } from "./stream-watchdog.js";
 import { OpenAICodexQuota } from "./provider-quota.js";
 import { detectLocalModelRuntimes } from "./local-model-service.js";
 import { CUSTOM_PROVIDER_APIS, resolveCustomBaseUrl } from "./model-directory.js";
@@ -187,6 +187,16 @@ export class AgentService {
     this.activationSequence = 0;
     this.disposing = false;
     this.limitPath = path.join(app.getPath("userData"), "task-concurrency.json");
+    this.streamTimeoutPath = path.join(app.getPath("userData"), "stream-timeouts.json");
+    this.streamTimeouts = {
+      firstEventSec: DEFAULT_FIRST_EVENT_TIMEOUT_MS / 1000,
+      idleSec: DEFAULT_IDLE_TIMEOUT_MS / 1000,
+    };
+    try {
+      this.streamTimeouts = validateStreamTimeouts(JSON.parse(fsSync.readFileSync(this.streamTimeoutPath, "utf8")));
+    } catch (error) {
+      if (error.code !== "ENOENT") console.warn("无法读取模型超时设置，使用默认值");
+    }
     this.scheduler = new TaskScheduler();
     try {
       const { maxRunning } = JSON.parse(fsSync.readFileSync(this.limitPath, "utf8"));
@@ -375,6 +385,20 @@ export class AgentService {
     } catch (error) {
       if (error?.code !== "ENOENT") console.warn("Unable to load execution mode:", error);
     }
+  }
+
+  setStreamTimeouts(value) {
+    const settings = validateStreamTimeouts(value);
+    const temp = this.streamTimeoutPath + "." + randomUUID() + ".tmp";
+    try {
+      fsSync.writeFileSync(temp, JSON.stringify(settings), { flag:"wx" });
+      fsSync.renameSync(temp, this.streamTimeoutPath);
+    } catch (error) {
+      try { fsSync.unlinkSync(temp); } catch {}
+      throw error;
+    }
+    this.streamTimeouts = settings;
+    return settings;
   }
 
   setMaxRunning(maxRunning) {
@@ -2146,11 +2170,13 @@ export class AgentService {
       return stream.call(session.agent, model, context, { ...options, onResponse, transport, cacheRetention });
     };
     session.agent.streamFunction = wrapStreamWithWatchdog(baseStreamWithQuota, {
-      onSlow: ({ phase, elapsedMs }) => {
-        this._emitRunStage("waiting_slow", { phase, elapsedSec: Math.round(elapsedMs / 1000) }, runtime.runTiming);
+      getTimeouts: () => this.streamTimeouts,
+      onSlow: ({ phase, waitMs, timeoutMs }) => {
+        this._emitRunStage("waiting_slow", { phase, elapsedSec: Math.round(waitMs / 1000), timeoutSec: timeoutMs / 1000 }, runtime.runTiming);
       },
-      onTimeout: ({ phase, elapsedMs }) => {
-        this._emitRunStage("stream_timeout", { phase, elapsedSec: Math.round(elapsedMs / 1000) }, runtime.runTiming);
+      onResume: () => this._emitRunStage("stream_resumed", {}, runtime.runTiming),
+      onTimeout: ({ phase, waitMs, timeoutMs }) => {
+        this._emitRunStage("stream_timeout", { phase, elapsedSec: Math.round(waitMs / 1000), timeoutSec: timeoutMs / 1000 }, runtime.runTiming);
       },
     });
 
@@ -2576,7 +2602,7 @@ export class AgentService {
     if (session.model) session.agent.state.model = modelRuntime.getModel(session.model.provider, session.model.id) ?? session.model;
     const botBaseStream = session.agent.streamFunction;
     session.agent.streamFunction = wrapStreamWithWatchdog((model, context, options) =>
-      botBaseStream.call(session.agent, model, context, options));
+      botBaseStream.call(session.agent, model, context, options), { getTimeouts: () => this.streamTimeouts });
     const preferredEffort = bot?.piConfig?.effort || "";
     if (preferredEffort) {
       try { session.setThinkingLevel(preferredEffort); } catch {}

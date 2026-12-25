@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
+import { wrapStreamWithWatchdog } from "../main/stream-watchdog.js";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "apple-pi-api-queue-"));
 const previousDir = process.env.PI_CODING_AGENT_DIR;
@@ -266,6 +267,54 @@ test('desktop and isolated bots receive reply guidance without adding it to user
     assert.match(system, /简短表格/);
     assert.doesNotMatch(messages, /pi-system-instruction|apple-pi-desktop-assistant/);
   }
+});
+
+test("stream timeout preferences survive restart and reject invalid or failed writes", async t => {
+  const { service } = await fixture(t);
+  const defaults = { firstEventSec:180, idleSec:300 };
+  const saved = { firstEventSec:240, idleSec:480 };
+  const target = service.streamTimeoutPath;
+  t.after(() => fs.rm(target, { force:true }));
+  assert.deepEqual(service.streamTimeouts, defaults);
+  for (const invalid of [null, {}, {firstEventSec:29,idleSec:300}, {firstEventSec:30,idleSec:1801},
+    {firstEventSec:30.5,idleSec:60}, {firstEventSec:180,idleSec:"90"}]) {
+    assert.throws(() => service.setStreamTimeouts(invalid), /整数/);
+  }
+  assert.deepEqual(service.setStreamTimeouts(saved), saved);
+  const restored = new AgentService(() => {});
+  t.after(() => restored.dispose());
+  assert.deepEqual(restored.streamTimeouts, saved);
+  restored.streamTimeoutPath = path.join(root, "missing-dir", "settings.json");
+  assert.throws(() => restored.setStreamTimeouts(defaults), /ENOENT/);
+  assert.deepEqual(restored.streamTimeouts, saved);
+});
+
+test("SDK retries a stalled model stream but never replays after a write", { timeout:15000 }, async t => {
+  const { service, open, send } = await fixture(t);
+  const session = await open("stalled", "stalled", "sdk");
+  const events = [];
+  session.subscribe(e => { if (e.type === "auto_retry_start") events.push(e.attempt); });
+  service.executionMode = "auto";
+  let attempts = 0;
+  const stall = () => ({
+    async *[Symbol.asyncIterator]() {
+      yield {type:"thinking_delta", delta:"partial"};
+      await new Promise(() => {});
+    },
+  });
+  session.agent.streamFunction = wrapStreamWithWatchdog(model =>
+    ++attempts === 1 ? stall() : reply(model), {idleTimeoutMs:70});
+  await send("stalled");
+  assert.equal(attempts, 2);
+  assert.deepEqual(events, [1]);
+  const call = {type:"toolCall", id:"once", name:"write", arguments:{path:"once.txt", content:"saved"}};
+  session.agent.streamFunction = wrapStreamWithWatchdog(model =>
+    ++attempts === 3 ? reply(model, {call}) : stall(), {idleTimeoutMs:70});
+  await assert.rejects(send("stalled"), /流式输出中断/);
+  assert.equal(attempts, 4);
+  assert.deepEqual(events, [1]);
+  assert.equal(await fs.readFile(path.join(root,"stalled","once.txt"),"utf8"), "saved");
+  assert.match(service.getState().recoveryHint, /核对/);
 });
 
 test("SDK retries transient failures, but stops after a write with a recovery hint", { timeout: 15000 }, async (t) => {

@@ -772,11 +772,18 @@ select, option { font-weight: 600; }
   padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-soft);
   color: var(--text-dim); font-size: 11.5px;
 }
-.message-attachment.has-image { padding: 3px 9px 3px 3px; }
-.message-attachment-thumb {
-  width: 28px; height: 28px; flex: 0 0 28px; border-radius: 5px;
-  object-fit: cover; background: var(--attachment-preview-bg);
+.message-attachment.has-image {
+  padding: 0; border-radius: 12px; cursor: zoom-in;
+  width: min(152px, 100%); height: 108px; justify-content: center;
+  background: color-mix(in srgb, currentColor 6%, transparent);
 }
+.message-attachment.has-image:hover { border-color: currentColor; }
+.message-attachment.has-image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.message-attachment-thumb {
+  width: 100%; height: 100%; display: block; object-fit: contain;
+}
+.artifact-context-menu.chat-image-menu { min-width: 132px; }
+.chat-image-menu button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 .message-attachment-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble {
   padding: 11px 16px; border-radius: 18px;
@@ -4741,3 +4748,10 @@ body:not(.in-subview) #active-task-title {
   background: var(--bg-soft);
   transform: translateX(-50%) translateY(-1px);
 }
+
+/* Model timeout controls and live waiting notice */
+.stream-timeout-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; justify-content: flex-end; }
+.stream-timeout-controls label { display: grid; gap: 4px; color: var(--text-dim); font-size: 12px; }
+.stream-timeout-controls input { width: 80px; padding: 6px 8px; color: var(--text); background: var(--bg-soft); border: 1px solid var(--border); border-radius: 6px; }
+.stream-wait-notice { margin: 8px 0; color: var(--text-dim); font-size: 12px; }
+@media (max-width: 700px) { .stream-timeout-settings { flex-wrap: wrap; } .stream-timeout-controls { justify-content: flex-start; } }

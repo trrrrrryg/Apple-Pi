@@ -231,6 +231,8 @@ export function registerFeatureIpc({ ipcMain, handleAgent, botService, cuaOverla
   handleAgent("agent:getExecutionMode", async (agentService) => agentService.getExecutionMode());
   handleAgent("agent:setExecutionMode", async (agentService, _e, { mode }) => agentService.setExecutionMode(mode));
   handleAgent("agent:getMaxRunning", async service => service.scheduler.maxRunning);
+  handleAgent("agent:getStreamTimeouts", async service => service.streamTimeouts);
+  handleAgent("agent:setStreamTimeouts", async (service, _e, value) => service.setStreamTimeouts(value));
   handleAgent("agent:setMaxRunning", async (service, _e, { maxRunning }) => service.setMaxRunning(maxRunning));
   handleAgent("agent:getPlanPolicy", async (agentService) => agentService.getPlanPolicy());
   handleAgent("agent:setPlanPolicy", async (agentService, _e, { policy }) => agentService.setPlanPolicy(policy));

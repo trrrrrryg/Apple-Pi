@@ -83,6 +83,22 @@ export function createProseRenderer({ openUrl, openFile, onError, appendCode, re
     if (cursor < text.length) parent.append(text.slice(cursor));
   }
 
+  // Give dense, unformatted Chinese replies visual breaks without rewriting the
+  // transcript, Markdown, explicit line breaks, or file links.
+  function proseText(parent, text) {
+    if (text.length < 150 || /[\r\n]/.test(text) || !/[\u4e00-\u9fff]/.test(text)) {
+      return textWithFiles(parent, text);
+    }
+    let start = 0;
+    for (const match of text.matchAll(/[。！？]+[”’」』）】]*/gu)) {
+      const end = match.index + match[0].length;
+      if (end - start < 72 || text.length - end < 32) continue;
+      textWithFiles(node(parent, "span", "reply-passage"), text.slice(start, end));
+      start = end;
+    }
+    textWithFiles(start ? node(parent, "span", "reply-passage") : parent, text.slice(start));
+  }
+
   function table(parent, token) {
     const wrapper = node(parent, "div", "reply-table");
     wrapper.tabIndex = 0;
@@ -126,7 +142,12 @@ export function createProseRenderer({ openUrl, openFile, onError, appendCode, re
           else textWithFiles(parent, token.text);
           break;
         case "escape": parent.append(token.text); break;
-        case "paragraph": tokens(node(parent, "p"), token.tokens); break;
+        case "paragraph": {
+          const paragraph = node(parent, "p");
+          if (token.tokens.length === 1 && token.tokens[0].type === "text") proseText(paragraph, token.tokens[0].text);
+          else tokens(paragraph, token.tokens);
+          break;
+        }
         case "heading": tokens(node(parent, token.depth <= 2 ? "h2" : "h3"), token.tokens); break;
         case "blockquote": tokens(node(parent, "blockquote"), token.tokens); break;
         case "strong": tokens(node(parent, "strong"), token.tokens); break;
@@ -163,9 +184,9 @@ export function createProseRenderer({ openUrl, openFile, onError, appendCode, re
       const parts = parse(text);
       const plain = parts.every((part) => part.type === "space" ||
         (part.type === "paragraph" && part.tokens.every((item) => item.type === "text")));
-      if (plain) {
+      if (plain && parts.filter(part => part.type === "paragraph").length <= 1) {
         segment.classList.add("reply-plain");
-        textWithFiles(segment, text);
+        proseText(segment, text);
       } else tokens(segment, parts);
     } catch {
       segment.classList.add("reply-plain");

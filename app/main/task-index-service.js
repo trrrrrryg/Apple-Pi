@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { createHash } from "node:crypto";
+import { removeLegacyStyle } from "./reply-style.js";
 
 const TASK_INDEX_FILE = "task-index.json";
 const MAX_RECOVERED_SESSION_FILES = 10_000;
@@ -129,7 +130,7 @@ function textFromMessageContent(content) {
 }
 
 function taskTitleFromText(value) {
-  const plain = String(value ?? "")
+  const plain = removeLegacyStyle(String(value ?? ""))
     .replace(/<pi-system-instruction>[\s\S]*?<\/pi-system-instruction>/gi, "")
     .replace(/\s+/g, " ")
     .trim();

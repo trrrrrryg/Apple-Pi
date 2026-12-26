@@ -257,6 +257,13 @@ button {
   color: inherit; font-size: inherit; font-weight: 600;
 }
 input, textarea { font-weight: 500; }
+/* Prose links use button elements too. Keep their labels in copied sentences. */
+:where(button, summary, [role="button"], [role^="menuitem"], [role="tab"],
+       [role="switch"], [role="option"], .tp-item, .code-block-header,
+       .mermaid-diagram-actions, .bot-steps-summary):not(.inline-link) {
+  user-select: none;
+}
+.reply-prose .inline-link, input, textarea, [contenteditable="true"] { user-select: text; }
 select, option { font-weight: 600; }
 .hidden { display: none !important; }
 
@@ -2298,7 +2305,7 @@ body.workbench-resizing #app { transition: none; }
 .menu-item:not(:disabled):active, .team-chip:not(:disabled):active,
 .attachment-btn:not(:disabled):active, .send-btn:not(:disabled):active,
 .project-binding-btn:not(:disabled):active, .execution-mode-btn:not(:disabled):active,
-.plan-policy-btn:not(:disabled):active, 
+.plan-policy-btn:not(:disabled):active,
 .model-badge:not(:disabled):active, .tool-approval-actions button:not(:disabled):active,
 .integration-import-actions button:not(:disabled):active { transform: scale(.97); }
 

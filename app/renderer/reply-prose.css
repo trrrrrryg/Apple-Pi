@@ -1,33 +1,40 @@
 .ai-text-segment.reply-prose {
   width: 100%; min-width: 0; max-width: 100%;
   white-space: normal; overflow-wrap: anywhere; word-break: normal;
-  color: var(--text); line-height: 1.75;
+  color: inherit; line-height: 1.8;
 }
+.ai-block, .reply-preview { min-width: 0; }
+.msg-row.assistant:not(.step-narration-row) .ai-block { font-size: 15px; font-weight: 450; }
+.reply-prose.reply-plain, .reply-prose > :is(p, ul, ol, blockquote),
+.reply-preview > .ai-text-segment:not(.reply-prose) { max-inline-size: 62em; }
+.reply-prose .reply-passage { display: block; }
+.reply-prose .reply-passage + .reply-passage { margin-top: .9em; }
 .reply-prose.reply-plain, .reply-prose :is(p, li) { white-space: pre-wrap; }
-.reply-preview > * + * { margin-top: 8px; }
-.reply-preview > * + .reply-prose > :is(h2, h3):first-child { margin-top: 18px; }
+.reply-preview > * + * { margin-top: .9em; }
+.reply-preview > * + .reply-prose > :is(h2, h3):first-child { margin-top: 1.45em; }
 .reply-prose :where(h2, h3, p, ol, ul, li, blockquote, hr) { margin: 0; }
-.reply-prose > * + *, .reply-prose blockquote > * + *, .reply-prose li > * + :is(ul, ol, p) { margin-top: 8px; }
+.reply-prose > * + * { margin-top: .9em; }
+.reply-prose blockquote > * + *, .reply-prose li > * + :is(ul, ol, p) { margin-top: .45em; }
 .reply-prose :is(h2, h3) {
   font-weight: 700; line-height: 1.5;
-  margin: 18px 0 6px; color: var(--text); text-wrap: pretty;
+  margin: 1.45em 0 .7em; color: inherit; text-wrap: pretty;
 }
 .reply-prose > :is(h2, h3):first-child { margin-top: 0; }
 .reply-prose :is(h2, h3) + * { margin-top: 0; }
-.reply-prose h2 { font-size: 17px; }
-.reply-prose h3 { font-size: 15.5px; }
-.reply-prose strong { font-weight: 700; color: var(--text); }
+.reply-prose h2 { font-size: 1.22em; }
+.reply-prose h3 { font-size: 1.09em; }
+.reply-prose strong { font-weight: 700; }
 .reply-prose :is(ol, ul) { padding-inline-start: 1.45em; }
 .reply-prose ol { list-style: decimal outside; }
 .reply-prose ul { list-style: disc outside; }
 .reply-prose ul ul { list-style-type: circle; }
-.reply-prose li + li, .reply-prose li > :is(ul, ol) { margin-top: 4px; }
-.reply-prose li::marker { font-weight: 600; color: var(--text-dim); }
+.reply-prose li + li, .reply-prose li > :is(ul, ol) { margin-top: .38em; }
+.reply-prose li::marker { font-weight: 600; color: color-mix(in srgb, currentColor 68%, transparent); }
 .reply-prose blockquote {
   border-inline-start: 3px solid var(--border-strong, var(--border));
   color: var(--text-dim); padding-inline-start: 12px;
 }
-.reply-prose hr { border: 0; border-top: 1px solid var(--border); }
+.reply-prose hr { margin-block: 1.55em; border: 0; border-top: 1px solid var(--border); }
 .reply-prose .reply-inline-code {
   padding: .09em .32em;
   color: var(--text); background: var(--bg-soft);
@@ -41,18 +48,19 @@
 }
 .reply-prose .reply-table {
   width: 100%; overflow-x: auto; overscroll-behavior-inline: contain;
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent); border-radius: 12px;
+  margin-block: 1.15em;
 }
 .reply-prose .reply-table:focus-visible { outline: 2px solid var(--focus-border); outline-offset: 2px; }
 .reply-prose table {
   width: 100%; border-spacing: 0; border-collapse: collapse;
-  font-size: 13.5px; line-height: 1.6; font-variant-numeric: tabular-nums;
+  font-size: .96em; line-height: 1.65; font-variant-numeric: tabular-nums;
 }
 .reply-prose :is(th, td) {
   min-width: 7em; text-align: start; vertical-align: top;
-  padding: 7px 10px; border-bottom: 1px solid var(--border);
+  padding: .67em .9em; border-bottom: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   overflow-wrap: anywhere;
 }
-.reply-prose th { background: var(--bg-soft); font-weight: 650; }
+.reply-prose th { background: color-mix(in srgb, currentColor 5%, transparent); font-weight: 650; }
 .reply-prose tbody tr:last-child td { border-bottom: 0; }
-.reply-prose tbody tr:hover { background: var(--bg-soft); }
+.reply-prose tbody tr:hover { background: color-mix(in srgb, currentColor 4%, transparent); }

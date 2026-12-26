@@ -25,6 +25,10 @@ async function runVariant(BrowserWindow, variant, out) {
       nodeIntegration: false, sandbox: true, contextIsolation: true,
     },
   });
+  // Keep animation frames running without taking focus, as in ui-electron.
+  // Hidden Windows webContents can throttle the frame-based selection checks.
+  win.setOpacity(0);
+  win.showInactive();
   const wc = win.webContents;
   const errors = [];
   wc.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_, cb) => {
@@ -90,7 +94,7 @@ if (process.versions.electron) {
       await fs.writeFile(path.join(temp, 'index.cjs'),
         `import(${JSON.stringify(import.meta.url)}).catch(error => { console.error(error); require('electron').app.exit(1); });`);
       const binary = createRequire(import.meta.url)('electron');
-      const result = spawnSync(binary, [temp, `--user-data-dir=${path.join(temp, 'profile')}`], {
+      const result = spawnSync(binary, [temp, '--disable-backgrounding-occluded-windows', `--user-data-dir=${path.join(temp, 'profile')}`], {
         env, stdio: 'inherit', timeout: 110000, windowsHide: true,
       });
       if (result.error) throw result.error;

@@ -69,7 +69,14 @@ export async function checkHistory() {
   assert(root.querySelector('strong') && root.querySelector('blockquote') && root.querySelector('code'), '强调、引用或行内代码丢失');
   await document.fonts.ready;
   await until(() => $('#tasks-panel.settled'), '未等待到侧栏展开');
-  assert(getComputedStyle(root.querySelector('blockquote')).marginTop === '8px', '引用间距未生效');
+  assert(parseFloat(getComputedStyle(root.querySelector('blockquote')).marginTop) >= 12, '引用间距过小');
+  assert(parseFloat(getComputedStyle(root.querySelector('h2')).fontSize) > parseFloat(getComputedStyle(root).fontSize), '标题层级不清晰');
+  const { createProseRenderer } = await import('./reply-prose.js');
+  const sample = document.createElement('div');
+  const dense = '需要先确认任务执行情况，再检查网络连接，最后判断是否有必要重试。'.repeat(8);
+  createProseRenderer({})(sample, dense);
+  assert(sample.querySelectorAll('.reply-passage').length > 1 && sample.textContent === dense, '长中文段落未分组或原文发生变化');
+  assert(getComputedStyle($('#menu-tasks .label')).userSelect === 'none', '侧栏按钮标签可选中');
   await frame();
   await frame();
   return { proseHeight: root.offsetHeight, chatHeight: $('#chat').clientHeight, contentHeight: $('#chat').scrollHeight };
@@ -153,6 +160,12 @@ export async function checkNarrowReplies() {
   await until(() => diagram?.querySelector('svg'), 'Bot 图表未加载');
   assert(row.isConnected && row.querySelector('.code-block') === block && row.querySelector('.mermaid-diagram') === diagram, 'Bot 终态重建了闭合节点');
   assert(row.querySelector('[data-file-ref="D:/project B/docs/guide.md"]'), 'Bot 文件目录与当前项目混淆');
+  const selection = window.getSelection();
+  selection.selectAllChildren(row);
+  const selected = selection.toString();
+  selection.removeAllRanges();
+  assert(selected.includes('查看文档') && selected.includes('docs/guide.md') && selected.includes('const x ='), '正文链接或代码无法选中');
+  assert(!/复制代码|复制图片|保存图片/.test(selected), '跨图表选择混入操作文字');
   let copied;
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { copied = text; } } });
   try {

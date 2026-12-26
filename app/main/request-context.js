@@ -54,7 +54,16 @@ export function installRequestContext(agent, runtime) {
     const seen = new Map();
     return history.map((message, index) => {
       message = cleanLegacyTurn(message);
-      if (index === turn && runtime.projectReference) return addProjectReference(message, runtime.projectReference);
+      if (index === turn) {
+        if (runtime.projectReference) message = addProjectReference(message, runtime.projectReference);
+        if (runtime.sshContextPrompt) {
+          const content = typeof message.content === 'string'
+            ? `${message.content}\n\n${runtime.sshContextPrompt}`
+            : [...message.content, { type: 'text', text: runtime.sshContextPrompt }];
+          message = { ...message, content };
+        }
+        return message;
+      }
       if (index >= turn || message.role !== "toolResult") return message;
       const part = message.content?.length === 1 && message.content[0];
       if (part?.type === "text" && part.text?.length >= 2048 && message.toolCallId && !message.isError) {

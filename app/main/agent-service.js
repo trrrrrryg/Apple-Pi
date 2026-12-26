@@ -2361,22 +2361,7 @@ export class AgentService {
           runtime.automationToolsActive.browser = true;
         }
       }
-      let sshContextPrompt = "";
-      if (this.sshService) {
-        try {
-          const sshClient = this.sshService.getService();
-          const sshStatus = sshClient.status();
-          const savedServers = await sshClient.listServers().catch(() => []);
-          if (sshStatus?.connected || savedServers.length > 0 || SSH_INTENT_PATTERN.test(userText)) {
-            runtime.sshToolsActive = true;
-          }
-          if (runtime.sshToolsActive) {
-            sshContextPrompt = createSshContextPrompt(sshStatus, savedServers);
-          }
-        } catch {
-          // SSH 查询失败不影响普通本地对话
-        }
-      }
+      const sshContextPrompt = await this._loadSshContext(runtime, userText);
       if (scope.recoveryPoint) guardContinuation(runtime, name => this._isReadOnlyTool(name) || isPlanTool(name));
       const appliedScope = this._applyExecutionScope(executionScope, runtime);
       this._emitRunStage("tool_scope_ready", appliedScope, run);
@@ -2388,10 +2373,6 @@ export class AgentService {
       if (injectDesktopPrompt) {
         enforcedPrompt = `${enforcedPrompt}\n\n<apple-pi-cua-active>\n${CUA_SYSTEM_PROMPT}\n</apple-pi-cua-active>`;
       }
-      if (sshContextPrompt) {
-        enforcedPrompt = `${enforcedPrompt}\n\n${sshContextPrompt}`;
-      }
-
       if (appliedScope.normalized.teamCollab) {
         const callableBots = await this.botService.listCallableBots();
         const collabDirective = createBotCollaborationConstraint(callableBots);
@@ -2408,8 +2389,28 @@ export class AgentService {
         attachmentCount: Array.isArray(filePaths) ? filePaths.length : 0,
       }, run);
       this._emitRunStage("requesting_model", this._getToolScopeMetrics(runtime), run);
-      await this._promptSession(runtime, enforcedPrompt, images, true);
+      runtime.sshContextPrompt = sshContextPrompt;
+      try {
+        await this._promptSession(runtime, enforcedPrompt, images, true);
+      } finally {
+        runtime.sshContextPrompt = "";
+      }
     });
+  }
+
+  async _loadSshContext(runtime, userText) {
+    if (!this.sshService) return "";
+    try {
+      const client = this.sshService.getService();
+      const saved = await client.listServers().catch(() => []);
+      const status = client.status();
+      if (status?.connected || saved.length || SSH_INTENT_PATTERN.test(userText)) {
+        runtime.sshToolsActive = true;
+      }
+      return runtime.sshToolsActive ? createSshContextPrompt(status, saved) : "";
+    } catch {
+      return ""; // SSH 查询失败不影响普通本地对话
+    }
   }
 
   _requireAvailableRuntime(taskId) {
@@ -2887,16 +2888,25 @@ export class AgentService {
     const interruptedReply = lastMessage?.role === "assistant" && ["aborted", "error"].includes(lastMessage.stopReason);
     if (!interruptedReply && !["user", "toolResult"].includes(lastMessage?.role)) throw new Error("此任务没有可继续的回复");
     return this.promptQueue.submit(runtime, {}, async (run) => {
-      beginIntentTurn(runtime, lastUserText(runtime.session.agent.state.messages));
+      const userText = stripPromptSuffixes(lastUserText(runtime.session.agent.state.messages));
+      beginIntentTurn(runtime, userText);
       guardContinuation(runtime, (name) => this._isReadOnlyTool(name) || isPlanTool(name));
-      this._emitRunStage("requesting_model", this._getToolScopeMetrics(runtime), run);
-      if (interruptedReply) {
-        await this._promptSession(runtime, '请继续完成上一条任务。先核对工具执行记录和当前状态，勿重复已完成的写入或外部操作。');
-      } else {
-        runtime.projectReference = await loadProjectReference(this.projectMemory, runtime);
+      const sshWasActive = runtime.sshToolsActive;
+      runtime.sshContextPrompt = await this._loadSshContext(runtime, userText);
+      try {
         if (runtime.abortRequested) return;
-        await runtime.session.agent.continue();
-        await runtime.session.waitForIdle?.();
+        if (!sshWasActive && runtime.sshToolsActive) this._applyExecutionScope(runtime.toolScope, runtime);
+        this._emitRunStage("requesting_model", this._getToolScopeMetrics(runtime), run);
+        if (interruptedReply) {
+          await this._promptSession(runtime, '请继续完成上一条任务。先核对工具执行记录和当前状态，勿重复已完成的写入或外部操作。');
+        } else {
+          runtime.projectReference = await loadProjectReference(this.projectMemory, runtime);
+          if (runtime.abortRequested) return;
+          await runtime.session.agent.continue();
+          await runtime.session.waitForIdle?.();
+        }
+      } finally {
+        runtime.sshContextPrompt = "";
       }
     });
   }

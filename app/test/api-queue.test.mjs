@@ -6,6 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { createAssistantMessageEventStream } from "@earendil-works/pi-ai";
 import { wrapStreamWithWatchdog } from "../main/stream-watchdog.js";
+import { createSshContextPrompt } from "../main/ssh-tools.js";
 
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "apple-pi-api-queue-"));
 const previousDir = process.env.PI_CODING_AGENT_DIR;
@@ -221,6 +222,75 @@ test("project reference refreshes each SDK prompt and never enters stored histor
   assert.doesNotMatch(await fs.readFile(session.sessionFile, "utf8"), /memory-/);
 });
 
+test("SDK SSH context is current and excluded from history and exports", async (t) => {
+  const { service, open } = await fixture(t);
+  const session = await open("ssh-context", "ssh-context", "sdk");
+  const server = { id: "one", name: "fixture", host: "ssh-fixture.example", port: 22, username: "tester", mode: "key" };
+  let connected = true;
+  service.sshService = { getService: () => ({
+    status: () => connected ? { ...server, connected: true } : { connected: false },
+    listServers: async () => connected ? [server] : [],
+  }) };
+  const requests = [];
+  session.agent.streamFunction = (model, context) => {
+    requests.push(JSON.stringify(context.messages));
+    return reply(model);
+  };
+  await service.prompt("first request", [], { taskId: "ssh-context" });
+  assert.match(requests[0], /apple-pi-ssh-context/);
+  assert.match(requests[0], /ssh-fixture\.example/);
+  assert.doesNotMatch(await fs.readFile(session.sessionFile, "utf8"), /apple-pi-ssh-context|ssh-fixture\.example/);
+  for (const content of [JSON.stringify(service.getHistory()), service.getConversationExport("markdown").content, service.getConversationExport("json").content]) {
+    assert.doesNotMatch(content, /apple-pi-ssh-context|ssh-fixture\.example/);
+    assert.match(content, /first request/);
+  }
+  connected = false;
+  await service.prompt("second request", [], { taskId: "ssh-context" });
+  assert.doesNotMatch(requests[1], /apple-pi-ssh-context|ssh-fixture\.example/);
+  assert.match(requests[1], /second request/);
+
+  const first = session.agent.state.messages.find(message => message.role === "user");
+  const legacy = createSshContextPrompt({ ...server, connected: true }, [server]);
+  if (typeof first.content === "string") first.content += `\n\n${legacy}`;
+  else first.content[0].text += `\n\n${legacy}`;
+  const disk = path.join(service.sessionRoot, 'old-ssh.jsonl');
+  const original = JSON.stringify({ type: 'message', message: first });
+  await fs.writeFile(disk, original);
+  assert.equal((await service.getHistoryForSessionFile(disk))[0].text, 'first request');
+  assert.equal(await fs.readFile(disk, 'utf8'), original);
+  assert.doesNotMatch(service.getConversationText(), /apple-pi-ssh-context|ssh-fixture\.example/);
+  for (const content of [JSON.stringify(service.getHistory()), service.getConversationExport("markdown").content, service.getConversationExport("json").content]) {
+    assert.doesNotMatch(content, /apple-pi-ssh-context|ssh-fixture\.example/);
+    assert.match(content, /first request/);
+  }
+});
+
+test('both continuation paths refresh temporary SSH context', async t => {
+  const { service, open } = await fixture(t);
+  const session = await open('ssh-resume', 'ssh-resume', 'sdk');
+  let host = 'initial.example';
+  service.sshService = { getService: () => ({
+    status: () => ({ host, port: 22, connected: true }), listServers: async () => [],
+  }) };
+  const requests = [];
+  session.agent.streamFunction = (model, context) => {
+    requests.push(JSON.stringify(context.messages));
+    return reply(model);
+  };
+  await service.prompt('查看远程服务器', [], { taskId: 'ssh-resume' });
+  session.agent.state.messages.at(-1).stopReason = 'aborted';
+  host = 'reconnected.example';
+  await service.continue('ssh-resume');
+  assert.match(requests.at(-1), /reconnected\.example/);
+  assert.doesNotMatch(requests.at(-1), /initial\.example/);
+  session.agent.state.messages.push({ role: 'user', content: '继续', timestamp: Date.now() });
+  host = 'last.example';
+  await service.continue('ssh-resume');
+  assert.match(requests.at(-1), /last\.example/);
+  assert.doesNotMatch(requests.at(-1), /reconnected\.example/);
+  assert.equal(service.getRuntime('ssh-resume').sshContextPrompt, '');
+});
+
 test('desktop and isolated bots receive reply guidance without adding it to user history', async t => {
   const { service, open } = await fixture(t);
   const session = await open('structured', 'structured', 'sdk');
@@ -265,6 +335,8 @@ test('desktop and isolated bots receive reply guidance without adding it to user
     assert.match(system, /优先遵循用户指定/);
     assert.match(system, /## 小标题/);
     assert.match(system, /简短表格/);
+    assert.match(system, /create_mermaid_diagram/);
+    assert.match(system, /每段只讲一个意思/);
     assert.doesNotMatch(messages, /pi-system-instruction|apple-pi-desktop-assistant/);
   }
 });

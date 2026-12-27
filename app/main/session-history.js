@@ -29,10 +29,23 @@ function normalizeMessageHistory(messages, transformUserText = (text) => text) {
     }
     if (message?.role === "assistant") {
       const entries = [];
+      const assistantImages = [];
       for (const part of Array.isArray(message.content) ? message.content : []) {
         if (part?.type === "thinking" && part.thinking) entries.push({ role: "thinking", text: part.thinking });
         else if (part?.type === "toolCall") entries.push({ id: part.id || `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, role: "toolCall", name: part.name, args: part.arguments ?? {} });
         else if (part?.type === "text" && part.text) entries.push({ role: "assistant", text: part.text });
+        else if (part?.type === "image" && typeof part.data === "string" && part.data.length > 0) assistantImages.push(part);
+      }
+      if (assistantImages.length) {
+        let targetRow = null;
+        for (let i = entries.length - 1; i >= 0; i--) {
+          if (entries[i].role === "assistant") { targetRow = entries[i]; break; }
+        }
+        if (!targetRow) {
+          targetRow = { role: "assistant", text: "" };
+          entries.push(targetRow);
+        }
+        Object.defineProperty(targetRow, historyImages, { value: assistantImages });
       }
       // Usage belongs to the whole SDK reply, even for tool-only and empty replies.
       if (!entries.length && (message.usage || message.stopReason)) entries.push({ role: "usage" });
@@ -43,15 +56,19 @@ function normalizeMessageHistory(messages, transformUserText = (text) => text) {
       return entries;
     }
     if (message?.role === "toolResult") {
-      const text = (message.content ?? []).filter((part) => part?.type === "text").map((part) => part.text).join("\n");
-      return [{
+      const parts = Array.isArray(message.content) ? message.content : [];
+      const text = parts.filter((part) => part?.type === "text").map((part) => part.text).join("\n");
+      const toolImages = parts.filter((part) => part?.type === "image" && typeof part.data === "string" && part.data.length > 0);
+      const row = {
         id: message.toolCallId ?? `t-${Date.now()}`,
         role: "toolResult",
         name: message.toolName ?? "tool",
         result: text,
         isError: message.isError ?? false,
         ...(typeof message.applePiExecuted === "boolean" ? { applePiExecuted: message.applePiExecuted } : {}),
-      }];
+      };
+      if (toolImages.length) Object.defineProperty(row, historyImages, { value: toolImages });
+      return [row];
     }
     return [];
   });

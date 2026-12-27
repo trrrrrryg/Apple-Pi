@@ -1,4 +1,5 @@
 import { createChatImages } from "./chat-images.js";
+import { createReplyMediaGallery, extractImagePathsFromTool, isInternalScreenshotTool } from "./reply-media.js";
 import { initPurge } from "./purge.js";
 import { initSshView } from './ssh-view.js';
 import { provisionalTitle, TaskTitle } from "./task-title.js";
@@ -31,6 +32,7 @@ import { createBrowserApprovalGuard, guestPageIdentity, PAGE_CHANGED } from "./b
 
 let botStudio = null;
 const currentTurnArtifactRefs = new Set();
+let currentTurnBinaryImages = [];
 let lastFinalizedAiRow = null;
 
 /**
@@ -988,6 +990,13 @@ function integrationIconMarkup(kind, className = "") {
 }
 
 const chatImages = createChatImages({open:openAttachmentImage, notify:showToast, localSource:attachmentImageSource});
+const replyMedia = createReplyMediaGallery({
+  openImage: openAttachmentImage,
+  notify: showToast,
+  api: window.piAgent,
+  getTask: () => currentTask(),
+  onLayoutChange: () => scrollToBottom(),
+});
 
 function addUserMsg(text, attachments = [], tags = [], pending = false) {
   if (!pending) collapseAndSealActivityGroup();
@@ -1170,18 +1179,94 @@ function attachmentImageSource(attachment) {
   return attachment.previewDataUrl;
 }
 
-function openAttachmentImage(source) {
+function openAttachmentImage(source, meta = {}) {
   closeOtherComposerMenus();
   const dialog = document.createElement("dialog");
   dialog.className = "attachment-viewer";
   dialog.setAttribute("aria-label", "图片预览");
-  dialog.innerHTML = '<img alt="附件大图"><button type="button" aria-label="关闭图片预览" autofocus>×</button>';
+  const titleText = String(meta?.title || "图片预览").trim() || "图片预览";
+  const dimsText = String(meta?.dims || "").trim();
+  const filePath = typeof meta?.path === "string" && meta.path.trim() ? meta.path.trim() : null;
+  dialog.innerHTML = `<div class="attachment-viewer-stage"><img alt="${escapeHtml(titleText)}"></div><button type="button" class="attachment-viewer-close" aria-label="关闭图片预览" autofocus>×</button>`;
   const image = dialog.querySelector("img");
   image.onerror = () => {
     dialog.close();
     showToast("无法打开图片，请检查原文件是否存在。");
   };
   image.src = source;
+
+  const bar = document.createElement("div");
+  bar.className = "attachment-viewer-bar";
+  const info = document.createElement("div");
+  info.className = "attachment-viewer-info";
+  const titleEl = document.createElement("span");
+  titleEl.className = "attachment-viewer-title";
+  titleEl.textContent = titleText;
+  titleEl.title = filePath || titleText;
+  info.append(titleEl);
+  if (dimsText) {
+    const dimsEl = document.createElement("span");
+    dimsEl.className = "attachment-viewer-dims";
+    dimsEl.textContent = dimsText;
+    info.append(dimsEl);
+  }
+  const actions = document.createElement("div");
+  actions.className = "attachment-viewer-actions";
+
+  async function toDataUrl(src) {
+    if (src.startsWith("data:")) return src;
+    const response = await fetch(src);
+    if (!response.ok) throw new Error("原图不可用");
+    const blob = await response.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error("读取图片失败"));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  const copyBtn = document.createElement("button");
+  copyBtn.type = "button";
+  copyBtn.textContent = "复制图片";
+  copyBtn.onclick = async (e) => {
+    e.stopPropagation();
+    try {
+      const dataUrl = await toDataUrl(source);
+      const res = await window.piAgent.copyChatImage(dataUrl);
+      if (!res?.ok) throw new Error("未复制");
+      showToast("图片已复制");
+    } catch { showToast("复制图片失败"); }
+  };
+  const saveBtn = document.createElement("button");
+  saveBtn.type = "button";
+  saveBtn.textContent = "另存为";
+  saveBtn.onclick = async (e) => {
+    e.stopPropagation();
+    try {
+      const dataUrl = await toDataUrl(source);
+      const res = await window.piAgent.saveChatImage(dataUrl);
+      if (res?.canceled) return;
+      if (!res?.ok) throw new Error("未保存");
+      showToast("图片已保存");
+    } catch { showToast("保存图片失败"); }
+  };
+  actions.append(copyBtn, saveBtn);
+  if (filePath) {
+    const revealBtn = document.createElement("button");
+    revealBtn.type = "button";
+    revealBtn.textContent = "在文件夹中定位";
+    revealBtn.onclick = async (e) => {
+      e.stopPropagation();
+      try { await window.piAgent.revealProjectFileInExplorer(filePath); }
+      catch (err) { showToast(`打开文件夹失败：${err?.message || err}`); }
+    };
+    actions.append(revealBtn);
+  }
+  bar.append(info, actions);
+  bar.addEventListener("click", (e) => e.stopPropagation());
+  dialog.append(bar);
+
   dialog.onclick = () => dialog.close();
   dialog.onclose = () => dialog.remove();
   document.body.append(dialog);
@@ -1607,15 +1692,65 @@ const makeReplyRenderer = resolveFile => createAssistantRenderer({
   appendText: createProseRenderer({
     resolveFile, openUrl: openConversationUrl, openFile: (file) => window.piAgent.openProjectFile(file),
     onError: addError, appendCode: appendCodeBlock,
+    appendImage: (parent, info) => replyMedia.appendInlineImage(parent, info),
   }),
   appendCode: appendCodeBlock,
   appendDiagram: appendMermaidDiagram, isDiagram: isMermaidLanguage,
 });
 const renderSegments = makeReplyRenderer();
+let windowActivity = {
+  visible: !document.hidden,
+  focused: typeof document.hasFocus === "function" ? document.hasFocus() : true,
+  minimized: false,
+};
+function getWindowRenderMode() {
+  if (!windowActivity.visible || windowActivity.minimized || document.hidden) return "hidden";
+  if (!windowActivity.focused) return "background";
+  return "active";
+}
 const streamBuffer = createDeltaBuffer((type, text) => {
   if (type === "text_delta") appendAiText(text);
   else appendThinking(text);
+}, window, { getMode: getWindowRenderMode });
+function syncWindowActivityAttrs() {
+  const mode = getWindowRenderMode();
+  const rootEl = document.documentElement;
+  if (mode === "hidden") {
+    rootEl.dataset.windowHidden = "true";
+    delete rootEl.dataset.windowBlurred;
+  } else if (mode === "background") {
+    delete rootEl.dataset.windowHidden;
+    rootEl.dataset.windowBlurred = "true";
+    streamBuffer.wake();
+    window.__onWindowResumeVisuals?.();
+  } else {
+    delete rootEl.dataset.windowHidden;
+    delete rootEl.dataset.windowBlurred;
+    streamBuffer.wake();
+    window.__onWindowResumeVisuals?.();
+  }
+}
+window.piAgent?.onWindowActivity?.((state) => {
+  if (state && typeof state === "object") {
+    if (typeof state.visible === "boolean") windowActivity.visible = state.visible;
+    if (typeof state.focused === "boolean") windowActivity.focused = state.focused;
+    if (typeof state.minimized === "boolean") windowActivity.minimized = state.minimized;
+  }
+  syncWindowActivityAttrs();
 });
+document.addEventListener("visibilitychange", () => {
+  windowActivity.visible = !document.hidden;
+  syncWindowActivityAttrs();
+});
+window.addEventListener("focus", () => {
+  windowActivity.focused = true;
+  syncWindowActivityAttrs();
+});
+window.addEventListener("blur", () => {
+  windowActivity.focused = false;
+  syncWindowActivityAttrs();
+});
+syncWindowActivityAttrs();
 
 function renderAssistantContent(container, text) {
   renderSegments(container, stripPlanPayload(text));
@@ -1682,8 +1817,10 @@ async function restoreTaskHistory(historyOverride = null) {
 function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurns) {
   const fragments = [];
   const assistantHistoryTexts = [];
+  const assistantHistoryImages = [];
   const imageGroups = [];
   const historyToolArgs = new Map();
+  let pendingHistoryToolImages = [];
   const results = [];
   const finishedTurns = new Set();
   let inspectedTurn = offset - 1;
@@ -1708,6 +1845,12 @@ function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurn
   };
   history.forEach((message) => {
     if (message.role === "user") {
+      if (pendingHistoryToolImages.length) {
+        const historyIndex = assistantHistoryTexts.push("") - 1;
+        assistantHistoryImages[historyIndex] = pendingHistoryToolImages;
+        pendingHistoryToolImages = [];
+        fragments.push(`<div class="msg-row assistant"><div class="msg-inner"><div class="ai-block" data-history-index="${historyIndex}"></div></div></div>`);
+      }
       if (historyTurn >= offset) appendHistoryMetrics(historyTurn);
       historyTurn += 1;
       const images = message.images?.length
@@ -1717,6 +1860,13 @@ function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurn
     }
     if (message.role === "assistant") {
       const historyIndex = assistantHistoryTexts.push(message.text) - 1;
+      const mergedImages = [];
+      if (pendingHistoryToolImages.length) {
+        mergedImages.push(...pendingHistoryToolImages);
+        pendingHistoryToolImages = [];
+      }
+      if (message.images?.length) mergedImages.push(...message.images);
+      if (mergedImages.length) assistantHistoryImages[historyIndex] = mergedImages;
       fragments.push(`<div class="msg-row assistant"><div class="msg-inner"><div class="ai-block" data-history-index="${historyIndex}"></div></div></div>`);
     }
     if (message.role === "thinking") {
@@ -1762,15 +1912,27 @@ function renderHistoryPage(page, history, offset, task, measuredTurns, savedTurn
       const statusClass = blocked ? "blocked" : message.isError ? "error" : "done";
       const actionLabel = blocked ? `${pres.label}已阻止` : message.isError ? `${pres.label}失败` : pres.done;
       results.push({ id: String(message.id), actionLabel, statusClass, output: message.result || "" });
+      if (!message.isError && !isInternalScreenshotTool(message.name) && message.images?.length) {
+        pendingHistoryToolImages.push(...message.images);
+      }
     }
   });
+  if (pendingHistoryToolImages.length) {
+    const historyIndex = assistantHistoryTexts.push("") - 1;
+    assistantHistoryImages[historyIndex] = pendingHistoryToolImages;
+    pendingHistoryToolImages = [];
+    fragments.push(`<div class="msg-row assistant"><div class="msg-inner"><div class="ai-block" data-history-index="${historyIndex}"></div></div></div>`);
+  }
   if (historyTurn >= offset) appendHistoryMetrics(historyTurn);
   page.innerHTML = fragments.join("");
   for (const group of page.querySelectorAll(".message-attachments[data-images]")) {
     for (const image of imageGroups[group.dataset.images]) group.append(chatImages.thumbnail(image, task));
   }
   page.querySelectorAll(".ai-block[data-history-index]").forEach((block) => {
-    renderAssistantContent(block, assistantHistoryTexts[Number(block.dataset.historyIndex)] ?? "");
+    const historyIndex = Number(block.dataset.historyIndex);
+    renderAssistantContent(block, assistantHistoryTexts[historyIndex] ?? "");
+    const extraImages = assistantHistoryImages[historyIndex];
+    if (extraImages?.length) replyMedia.appendBinaryImages(block, extraImages, task);
   });
 
   const cards = new Map([...page.querySelectorAll("[data-tool-id]")].map((card) => [card.dataset.toolId, card]));
@@ -2122,7 +2284,8 @@ function finalizeAiBlock({ clearPendingStatus = true } = {}) {
     const status = completedRow.querySelector(".ai-status");
     if (status) status.remove(); // 完成后移除状态行
     const visibleText = stripPlanPayload(currentAiText).trim();
-    if (!visibleText) {
+    const hasVisualMedia = Boolean(completedRow.querySelector(".reply-media-gallery, .reply-media-card"));
+    if (!visibleText && !hasVisualMedia) {
       completedRow.remove();
     } else {
       lastFinalizedAiRow = completedRow;
@@ -2755,16 +2918,21 @@ function handleEvent(event) {
     const pending = pendingSteers.get(taskId);
     // The original prompt already has a row. Steers are consumed in SDK order,
     // including repeated text and commands expanded by the session.
-    const ticket = pending?.length && (turn?.userStarted || pending[0].text === text)
-      ? pending.shift() : null;
+    const headTicket = pending?.[0];
+    const matchesPending = headTicket && (
+      turn?.userStarted
+      || headTicket.text === text
+      || (headTicket.attachments?.length && (!headTicket.text || text.includes(headTicket.text)))
+    );
+    const ticket = matchesPending ? pending.shift() : null;
     if (pending && !pending.length) pendingSteers.delete(taskId);
+    const imageParts = Array.isArray(content) ? content.filter((part) => part.type === "image") : [];
     if (turn?.userStarted || ticket) {
       if (turn) turn.turn++;
-      if (text || ticket) publishChatEvent(taskId, {type:"desktop_steer", text, ticket});
+      if (text || ticket) publishChatEvent(taskId, { type: "desktop_steer", text, ticket, parts: imageParts });
     }
-    if (turn && !turn.userStarted && Array.isArray(content)) {
-      const parts = content.filter(part => part.type === "image");
-      if (parts.length) publishChatEvent(taskId, { type:"desktop_sent_images", turn, parts });
+    if (turn && !turn.userStarted && imageParts.length) {
+      publishChatEvent(taskId, { type: "desktop_sent_images", turn, parts: imageParts });
     }
     if (turn) turn.userStarted = true;
   }
@@ -2839,7 +3007,7 @@ function renderChatEvent(event, taskId) {
     case "desktop_pending_steer": {
       const ticket = event.ticket;
       if (ticket.failed) break;
-      ticket.row = addUserMsg(ticket.text, [], [], true);
+      ticket.row = addUserMsg(ticket.text, ticket.attachments || [], [], true);
       ticket.row.classList.toggle("steer-pending", !ticket.ended);
       ticket.note = document.createElement("small");
       ticket.note.className = "steer-status";
@@ -2855,6 +3023,10 @@ function renderChatEvent(event, taskId) {
         collapseAndSealActivityGroup();
         event.ticket.note.remove();
         event.ticket.row.classList.remove("steer-pending");
+        if (event.parts?.length) {
+          void chatImages.bindSent(event.ticket.row, event.parts, currentTask())
+            .catch(() => showToast("图片暂时只能从原文件打开"));
+        }
         scrollToBottom();
       } else addUserMsg(event.text);
       break;
@@ -2890,17 +3062,37 @@ function renderChatEvent(event, taskId) {
       const msg = event.message;
       if (msg?.role === "assistant") {
         chatEl.querySelector(":scope > .stream-wait-notice")?.remove();
-        const text = (msg.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+        const parts = Array.isArray(msg.content) ? msg.content : [];
+        const text = parts.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+        const assistantImgs = parts.filter((part) => part?.type === "image" && typeof part.data === "string" && part.data.length > 0);
         if (text.length > currentAiText.length && text.startsWith(currentAiText)) appendAiText(text.slice(currentAiText.length));
+        if (assistantImgs.length) {
+          ensureAiBlock();
+          replyMedia.appendBinaryImages(currentAiTextEl, assistantImgs, currentTask());
+        }
         finalizeAiBlock();
       } else if (msg?.role === "toolResult") {
         const name = msg.toolName ?? "tool";
         if (isInternalPlanTool(name)) break;
-        const text = (msg.content ?? []).filter((c) => c.type === "text").map((c) => c.text).join("\n");
+        const parts = Array.isArray(msg.content) ? msg.content : [];
+        const text = parts.filter((c) => c.type === "text").map((c) => c.text).join("\n");
+        const callId = msg.toolCallId ?? `t-${Date.now()}`;
         const blocked = (msg.isError || msg.applePiExecuted === false) && isBlockedToolResult(msg.applePiExecuted, msg.content);
-        addToolCard(msg.toolCallId ?? `t-${Date.now()}`, name, blocked ? "blocked" : msg.isError ? "error" : "done", {
+        addToolCard(callId, name, blocked ? "blocked" : msg.isError ? "error" : "done", {
           result: text || (msg.isError ? "(错误)" : "(无输出)"),
         });
+        if (!msg.isError) {
+          const cardEl = typeof CSS?.escape === "function"
+            ? chatEl.querySelector(`[data-tool-id="${CSS.escape(String(callId))}"]`)
+            : null;
+          for (const imgPath of extractImagePathsFromTool(name, cardEl?._toolArgs, text)) {
+            currentTurnArtifactRefs.add(imgPath);
+          }
+          if (!isInternalScreenshotTool(name)) {
+            const toolImgs = parts.filter((part) => part?.type === "image" && typeof part.data === "string" && part.data.length > 0);
+            if (toolImgs.length) currentTurnBinaryImages.push(...toolImgs);
+          }
+        }
       }
       break;
     }
@@ -2920,7 +3112,21 @@ function renderChatEvent(event, taskId) {
     case "agent_end":
       finalizeAiBlock();
       collapseAndSealActivityGroup();
-      if (botStudio && lastFinalizedAiRow?.isConnected && currentTurnArtifactRefs.size > 0) {
+      if (currentTurnBinaryImages.length > 0) {
+        let targetRow = lastFinalizedAiRow?.isConnected ? lastFinalizedAiRow : null;
+        if (!targetRow) {
+          hidePlaceholder();
+          targetRow = document.createElement("div");
+          targetRow.className = "msg-row assistant";
+          targetRow.innerHTML = `<div class="msg-inner"><div class="ai-block"></div></div>`;
+          chatEl.appendChild(targetRow);
+          lastFinalizedAiRow = targetRow;
+        }
+        const targetHost = targetRow.querySelector(".ai-block") || targetRow;
+        replyMedia.appendBinaryImages(targetHost, currentTurnBinaryImages, currentTask());
+        currentTurnBinaryImages = [];
+      }
+      if (botStudio && lastFinalizedAiRow?.isConnected && (currentTurnArtifactRefs.size > 0 || lastFinalizedAiRow.querySelector(".inline-link.file-link"))) {
         const refs = [...currentTurnArtifactRefs];
         currentTurnArtifactRefs.clear();
         botStudio.attachDeliverablesTray(lastFinalizedAiRow, refs);
@@ -4410,10 +4616,10 @@ function cacheRenderedTask(task) {
   const entry = chatCache.get(task.id);
   entry.nodes = fragment.querySelectorAll("*").length;
   const large = navigator.deviceMemory >= 8 || (!navigator.deviceMemory && navigator.hardwareConcurrency >= 8);
-  const limit = large ? 12 : 8;
+  const limit = large ? 4 : 3;
   let nodes = [...chatCache.values()].reduce((sum, item) => sum + item.nodes, 0);
   for (const [id, item] of chatCache) {
-    if (chatCache.size <= limit && nodes <= (large ? 48000 : 24000)) break;
+    if (chatCache.size <= limit && nodes <= (large ? 12000 : 8000)) break;
     if (id === task.id || streamingTaskIds.has(id) || backgroundChatEvents.has(id)) continue;
     nodes -= item.nodes;
     chatCache.delete(id);
@@ -5100,14 +5306,18 @@ const heldQueues = new Set();
 const steering = new Set();
 const pendingSteers = new Map();
 
-async function insertSteer(id, text) {
+async function insertSteer(id, text, attachments = []) {
   const pending = pendingSteers.get(id) ?? [];
-  const ticket = {text: text.trim()};
+  const list = Array.isArray(attachments) ? attachments : [];
+  const ticket = { text: String(text ?? "").trim(), attachments: list };
   pending.push(ticket);
   pendingSteers.set(id, pending);
-  publishChatEvent(id, {type:"desktop_pending_steer", ticket});
+  publishChatEvent(id, { type: "desktop_pending_steer", ticket });
   try {
-    const result = await window.piAgent.controlTurn(id, "steer", text);
+    const filePaths = list.map((f) => f?.path).filter(Boolean);
+    const result = filePaths.length
+      ? await window.piAgent.controlTurn(id, "steer", ticket.text, filePaths)
+      : await window.piAgent.controlTurn(id, "steer", text);
     if (!result || result.ok === false) throw Error(result?.message || "追加指令失败");
   } catch (error) {
     const index = pending.indexOf(ticket);
@@ -5149,12 +5359,18 @@ const messageUI = createQueueUI({
   async sendNow(item) {
     const task = currentTask();
     if (!task?.messageQueue?.includes(item) || queueSendState() !== 'ready' ||
-        !item.text?.trim() || item.attachments?.length || item.tags?.length) return;
+        (!item.text?.trim() && !item.attachments?.length) || item.tags?.length) return;
     const id = task.id;
     steering.add(id);
     updateComposerState();
     try {
-      await insertSteer(id, item.text);
+      if (item.attachments?.length && window.piAgent.resolveAttachmentPaths) {
+        const files = await window.piAgent.resolveAttachmentPaths(item.attachments.map((f) => f.path));
+        if (!item.attachments.every((f) => files?.some((other) => other.path === f.path))) {
+          throw Error("附件不可用，请确认原文件仍在后重试。");
+        }
+      }
+      await insertSteer(id, item.text || "", item.attachments || []);
       if (task.messageQueue?.includes(item)) setMessages(task, task.messageQueue.filter(entry => entry !== item));
     } catch (error) {
       publishChatEvent(id, {type:'desktop_chat_error', message:error.message});
@@ -5277,8 +5493,8 @@ function sendDuringTask() {
   const task = currentTask(), draft = readComposerDraft();
   if (!task || (!draft.text.trim() && !draft.attachments.length) || steering.has(task.id)) return;
   if (sendDuringRun === "direct") {
-    if (draft.attachments.length || draft.tags.length) {
-      addError("直接发送仅支持文字，请切换到队列模式发送附件或工具标签。");
+    if (draft.tags.length) {
+      addError("直接发送暂不支持工具标签，请切换到队列模式发送工具标签。");
       return;
     }
     return steerCurrentTurn();
@@ -5296,6 +5512,18 @@ function clearSentDraft(task) {
   if (task.id === activeTaskId) restoreTaskDraft(task.id);
 }
 
+let sendMorphTimer = null;
+function setSendStoppingState(button, nextStopping) {
+  const wasStopping = button.classList.contains("is-stopping");
+  if (wasStopping === nextStopping) return;
+  button.classList.toggle("is-stopping", nextStopping);
+  button.dataset.morph = nextStopping ? "to-stop" : "to-send";
+  clearTimeout(sendMorphTimer);
+  sendMorphTimer = setTimeout(() => {
+    if (button.dataset.morph) delete button.dataset.morph;
+  }, 480);
+}
+
 function updateComposerState() {
   if (!inputEl.value && !pendingAttachments.length && !selectedTags.length && editingDrafts.delete(activeTaskId)) {
     const id = activeTaskId;
@@ -5311,7 +5539,6 @@ function updateComposerState() {
   const retry = !currentStreaming && !switching && retryDrafts.has(taskId) && !resumableTasks.has(taskId);
   const hasInput = Boolean(inputEl.value.trim() || pendingAttachments.length);
   $("#retry-turn").hidden = !retry;
-  $("#stop-turn").hidden = !currentStreaming || !hasInput || switching || stopping || Boolean(queued);
   const progress = $("#turn-progress");
   const summaries = [...(activeTurnMetrics.get(taskId)?.bots?.values() ?? [])].map(botSummary);
   progress.title = summaries.join("\n") || workStage.get(taskId) || "运行中";
@@ -5324,15 +5551,15 @@ function updateComposerState() {
   if (currentStreaming && hasInput && !stopping) {
     const direct = sendDuringRun === "direct";
     btnSend.disabled = !canSend || steering.has(taskId) || (direct && !running);
-    btnSend.classList.remove("is-stopping");
+    setSendStoppingState(btnSend, false);
     btnSend.title = direct ? "直接发送到当前任务" : "加入队列";
   } else if (currentStreaming || stopping) {
     btnSend.disabled = stopping || switching;
-    btnSend.classList.add("is-stopping");
+    setSendStoppingState(btnSend, true);
     btnSend.title = stopping ? "正在停止生成" : queued ? "取消排队" : "停止运行";
   } else {
     btnSend.disabled = !canSend;
-    btnSend.classList.remove("is-stopping");
+    setSendStoppingState(btnSend, false);
     btnSend.title = isStreaming ? "发送（另有任务在后台运行）" : "发送";
   }
   const resume = resumableTasks.has(taskId) && !currentStreaming && !stopping && !hasInput && !selectedTags.length;
@@ -5404,6 +5631,7 @@ async function submitTurn(task, draft, clearInput, queueItem = null, snapshot = 
   active.queueItem = queueItem;
   if (visible) {
     currentTurnArtifactRefs.clear();
+    currentTurnBinaryImages = [];
     lastFinalizedAiRow = null;
     active.userRow = addUserMsg(text, draft.attachments, draft.tags);
     if (clearInput) clearSentDraft(task);
@@ -5490,14 +5718,17 @@ async function stopCurrentTurn() {
 async function steerCurrentTurn() {
   const taskId = activeTaskId;
   const text = inputEl.value;
-  if (steering.has(taskId) || !text.trim() || selectedTags.length || pendingAttachments.length) return;
+  const attachments = [...pendingAttachments];
+  if (steering.has(taskId) || (!text.trim() && !attachments.length) || selectedTags.length) return;
   steering.add(taskId);
   updateComposerState();
   try {
-    await insertSteer(taskId, text);
+    await insertSteer(taskId, text, attachments);
     const task = tasks.find(t => t.id === taskId);
     const draft = taskId === activeTaskId ? readComposerDraft() : taskDrafts.get(taskId);
-    if (task && draft?.text === text && !draft.attachments.length && !draft.tags.length) {
+    const sameAttachments = (draft?.attachments?.length || 0) === attachments.length &&
+      attachments.every((file, idx) => draft?.attachments?.[idx]?.path === file?.path);
+    if (task && draft?.text === text && sameAttachments && !draft.tags.length) {
       clearSentDraft(task);
       saveTaskIndex().catch(() => {});
     }
@@ -5521,7 +5752,6 @@ btnSend.addEventListener("click", () => {
   else if (isCurrentTaskStreaming()) void sendDuringTask();
   else void sendPrompt();
 });
-$("#stop-turn").onclick = stopCurrentTurn;
 $("#cancel-queue").addEventListener("click", () => {
   if (queuedTasks.has(activeTaskId)) void stopCurrentTurn();
 });
@@ -6440,7 +6670,7 @@ function refreshChangeReview() {
 }
 const changeReviewView = $("#change-review-view");
 const internalBrowserView = $("#internal-browser-view");
-const internalBrowser = $("#internal-browser");
+let internalBrowser = $("#internal-browser");
 const browserAddress = $("#browser-address");
 const browserBack = $("#btn-browser-back");
 const browserForward = $("#btn-browser-forward");
@@ -6653,9 +6883,13 @@ function setChangeReviewView(view, { focus = true } = {}) {
   btnWorkbenchBrowser?.classList.toggle("active", showBrowser);
   btnWorkbenchTerminal?.classList.toggle("active", showTerminal);
   if (showBrowser) {
+    clearTimeout(browserIdleTimer);
+    browserIdleTimer = null;
     ensureInternalBrowserLoaded();
     updateBrowserNavigation();
     if (focus) internalBrowser?.focus();
+  } else {
+    scheduleBrowserIdleReclaim();
   }
   if (showTerminal) renderTerminalLocation();
 }
@@ -6731,7 +6965,11 @@ function renderTerminalLocation() {
 
 function appendTerminalOutput(value, stream = "stdout") {
   if (!terminalOutput || !value) return;
-  terminalOutput.textContent += String(value);
+  let next = terminalOutput.textContent + String(value);
+  if (next.length > 220000) {
+    next = "[已省略早期终端输出]\n" + next.slice(-180000);
+  }
+  terminalOutput.textContent = next;
   terminalOutput.classList.toggle("has-error", stream === "stderr");
   terminalOutput.scrollTop = terminalOutput.scrollHeight;
 }
@@ -6795,9 +7033,46 @@ async function openConversationUrl(value) {
 
 let browserWebviewInitialized = false;
 let browserWebviewReadyPromise = null;
+let browserIdleTimer = null;
+let browserAutomationDepth = 0;
+
+function reclaimIdleInternalBrowser() {
+  if (!internalBrowser || !browserWebviewInitialized || browserAutomationDepth > 0) return;
+  if (isChangeReviewOpen() && internalBrowserView && !internalBrowserView.classList.contains("hidden")) return;
+  const active = activeBrowserTab();
+  const currentUrl = internalBrowser.getURL?.();
+  if (active && currentUrl && /^https?:\/\//i.test(currentUrl)) {
+    active.url = currentUrl;
+    active.title = browserTabLabel(currentUrl, active.title);
+    persistBrowserTabs();
+  }
+  const fresh = document.createElement("webview");
+  fresh.id = "internal-browser";
+  fresh.className = "internal-browser";
+  fresh.setAttribute("partition", "persist:pi-browser");
+  internalBrowser.replaceWith(fresh);
+  internalBrowser = fresh;
+  browserGuard.attach(fresh);
+  bindInternalBrowserEvents(fresh);
+  browserWebviewInitialized = false;
+  browserWebviewReadyPromise = null;
+}
+
+function scheduleBrowserIdleReclaim() {
+  clearTimeout(browserIdleTimer);
+  browserIdleTimer = null;
+  if (!browserWebviewInitialized || browserAutomationDepth > 0) return;
+  if (isChangeReviewOpen() && internalBrowserView && !internalBrowserView.classList.contains("hidden")) return;
+  browserIdleTimer = setTimeout(() => {
+    browserIdleTimer = null;
+    reclaimIdleInternalBrowser();
+  }, 3 * 60 * 1000);
+}
 
 function ensureInternalBrowserLoaded(targetUrl) {
   if (!internalBrowser) return Promise.resolve();
+  clearTimeout(browserIdleTimer);
+  browserIdleTimer = null;
   const desired = normalizeBrowserAddress(targetUrl || activeBrowserTab()?.url || "https://www.bing.com");
   if (!browserWebviewInitialized && !internalBrowser.getAttribute("src")) {
     browserWebviewInitialized = true;
@@ -6843,6 +7118,10 @@ function setBrowserAutomationState(status, output) {
 
 async function runBrowserAutomation(action, payload = {}, taskId) {
   if (!internalBrowser) throw new Error("内置浏览器尚未初始化");
+  clearTimeout(browserIdleTimer);
+  browserIdleTimer = null;
+  browserAutomationDepth++;
+  try {
   if (action === "navigate") {
     const url = normalizeBrowserAddress(payload.url);
     if (!browserWebviewInitialized && !internalBrowser.getAttribute("src")) {
@@ -6884,6 +7163,10 @@ async function runBrowserAutomation(action, payload = {}, taskId) {
     return result;
   }
   throw new Error("内置浏览器原生 CDP 操控服务不可用");
+  } finally {
+    browserAutomationDepth = Math.max(0, browserAutomationDepth - 1);
+    scheduleBrowserIdleReclaim();
+  }
 }
 
 async function performBrowserAutomation(action) {
@@ -7018,19 +7301,19 @@ $("#btn-browser-inspect")?.addEventListener("click", () => performBrowserAutomat
 $("#btn-browser-click")?.addEventListener("click", () => performBrowserAutomation("click"));
 $("#btn-browser-type")?.addEventListener("click", () => performBrowserAutomation("type"));
 $("#btn-browser-scroll")?.addEventListener("click", () => performBrowserAutomation("scroll"));
-internalBrowser?.addEventListener("dom-ready", updateBrowserNavigation);
-internalBrowser?.addEventListener("did-navigate", (event) => {
-  if (browserAddress) browserAddress.value = event.url;
-  const active = activeBrowserTab();
-  if (active) { active.url = event.url; active.title = browserTabLabel(event.url, active.title); persistBrowserTabs(); renderBrowserTabMenu(); }
-  updateBrowserNavigation();
-});
-internalBrowser?.addEventListener("did-navigate-in-page", (event) => {
-  if (browserAddress) browserAddress.value = event.url;
-  const active = activeBrowserTab();
-  if (active) { active.url = event.url; active.title = browserTabLabel(event.url, active.title); persistBrowserTabs(); renderBrowserTabMenu(); }
-  updateBrowserNavigation();
-});
+function bindInternalBrowserEvents(view) {
+  if (!view) return;
+  view.addEventListener("dom-ready", updateBrowserNavigation);
+  const syncUrl = (event) => {
+    if (browserAddress) browserAddress.value = event.url;
+    const active = activeBrowserTab();
+    if (active) { active.url = event.url; active.title = browserTabLabel(event.url, active.title); persistBrowserTabs(); renderBrowserTabMenu(); }
+    updateBrowserNavigation();
+  };
+  view.addEventListener("did-navigate", syncUrl);
+  view.addEventListener("did-navigate-in-page", syncUrl);
+}
+bindInternalBrowserEvents(internalBrowser);
 document.querySelectorAll("[data-browser-location]").forEach((button) => {
   button.addEventListener("click", () => {
     localStorage.setItem(BROWSER_OPEN_LOCATION_STORAGE_KEY, button.dataset.browserLocation);
@@ -9208,6 +9491,7 @@ window.piAgent.onModelContextChanged?.(event => {
 // ── 初始化 v2.1.0 Bot 工作台、团队协作面板与产物右键安全区菜单 ──
 botStudio = initBotStudio({
   makeReplyRenderer,
+  replyMedia,
   getAvailableModels: () => {
     const items = [];
     const seen = new Set();
@@ -9266,3 +9550,4 @@ botStudio = initBotStudio({
     });
   },
 });
+

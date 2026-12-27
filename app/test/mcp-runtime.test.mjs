@@ -56,3 +56,31 @@ test("MCP tool definitions and server ownership stay deterministic", async () =>
     ["mcp_beta_server_beta", "server-b"],
   ]);
 });
+
+test("MCP tool results preserve valid image blocks and drop unsupported MIME types", async () => {
+  const runtime = new McpRuntime();
+  const pngData = Buffer.from("89504e470d0a1a0a11223344", "hex").toString("base64");
+  runtime._connect = async (server) => ({
+    server,
+    client: {
+      callTool: async () => ({
+        content: [
+          { type: "text", text: "生成完成" },
+          { type: "image", mimeType: "image/png", data: pngData },
+          { type: "image", mimeType: "image/svg+xml", data: "PHN2Zz48L3N2Zz4=" },
+          { type: "image", mimeType: "image/webp", data: "" },
+        ],
+      }),
+    },
+    transport: { close: async () => {} },
+    tools: [{ name: "generate_image", inputSchema: { type: "object" } }],
+  });
+
+  const [tool] = await runtime.createTools([{ id: "img-srv", name: "Imagen" }]);
+  runtime.connections.set("img-srv", await runtime._connect({ id: "img-srv", name: "Imagen" }));
+  const result = await tool.execute("call-1", { prompt: "cat" });
+  assert.equal(result.content.length, 2);
+  assert.equal(result.content[0].type, "text");
+  assert.match(result.content[0].text, /生成完成/);
+  assert.deepEqual(result.content[1], { type: "image", mimeType: "image/png", data: pngData });
+});

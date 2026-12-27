@@ -47,3 +47,26 @@ test("image validation checks size, encoding, MIME and content", () => {
     assert.throws(() => parseChatImage(invalid));
   }
 });
+
+test("assistant and toolResult image blocks persist safely as references in history", () => {
+  const messages = [
+    { role: "user", content: "生成一张海报" },
+    { role: "toolResult", toolCallId: "t1", toolName: "mcp_imagen_generate", content: [{ type: "text", text: "ok" }, image] },
+    { role: "assistant", content: [{ type: "text", text: "这是成图" }, image] },
+  ];
+  for (const history of [historyFromMessages(messages), historyFromSessionEvents(messages.map(message => ({ type: "message", message })))]) {
+    assert.ok(!JSON.stringify(history).includes(data));
+    const page = historyPage("s2", history).messages;
+    assert.equal(page[1].role, "toolResult");
+    assert.deepEqual(page[1].images, [{ id, mimeType: "image/png" }]);
+    assert.equal(page[2].role, "assistant");
+    assert.deepEqual(page[2].images, [{ id, mimeType: "image/png" }]);
+    assert.equal(findHistoryImage(history, id), `data:image/png;base64,${data}`);
+  }
+
+  // Image-only assistant message must still emit a row
+  const onlyImg = historyFromMessages([{ role: "assistant", content: [image] }]);
+  assert.equal(onlyImg.length, 1);
+  assert.equal(onlyImg[0].role, "assistant");
+  assert.deepEqual(historyPage("s3", onlyImg).messages[0].images, [{ id, mimeType: "image/png" }]);
+});

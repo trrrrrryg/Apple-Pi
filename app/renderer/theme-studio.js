@@ -32,7 +32,7 @@ async function resizeImage(file) {
   if (!/^image\/(png|jpeg|webp|avif)$/.test(file.type) || file.size > 24 * 1024 ** 2) throw Error();
   const bitmap = await createImageBitmap(file);
   try {
-    const scale = Math.min(1, 3200 / Math.max(bitmap.width, bitmap.height));
+    const scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
@@ -44,7 +44,7 @@ async function resizeImage(file) {
 }
 
 export function createThemeStudio(host, onApply, theme) {
-  injectLiquidGlassFilter({ id: "pi-glass", animate: false, baseFrequency: 0.013, scale: 18, numOctaves: 2 });
+  injectLiquidGlassFilter({ id: "pi-glass", animate: false, baseFrequency: 0.013, scale: 14, numOctaves: 1, regionMargin: "4%", regionSize: "108%" });
   // CSS blur mixes transparent pixels into the outer edge. Restore opacity
   // without moving the wallpaper or changing the blur radius at the corners.
   const edge = document.createElementNS("http://www.w3.org/2000/svg", "filter");
@@ -171,13 +171,20 @@ export function createThemeStudio(host, onApply, theme) {
   for (const query of ["(prefers-reduced-transparency: reduce)", "(forced-colors: active)"]) {
     matchMedia(query).addEventListener("change", syncWindow);
   }
+  function isStudioVisible() {
+    return Boolean(host && !host.hidden && host.offsetParent !== null && !host.closest(".hidden"));
+  }
+  function needsRailWallpaper() {
+    return Boolean(active && saved.image && saved.sidebarImage !== "show" && saved.sidebarImage !== "hide"
+      && ["acrylic", "blur", "glass"].includes(saved.parts?.sidenav?.kind));
+  }
   function activate(enabled) {
     active = enabled;
     toggle.hidden = !(enabled && saved.image && saved.hideSidebar === true);
     showSidebar(false);
     style.textContent = enabled ? materialCSS(saved) : "";
     setWall(wall, enabled && saved.image);
-    setWall(railWall, enabled && saved.image);
+    setWall(railWall, needsRailWallpaper() ? saved.image : "");
     syncWindow();
   }
   function render(message) {
@@ -211,9 +218,15 @@ export function createThemeStudio(host, onApply, theme) {
     note.hidden = !note.textContent;
     sample.dataset.dark = draft.dark;
     sample.dataset.photo = Boolean(draft.image);
-    setWall(mini, draft.image);
-    setWall(railMini, draft.image);
-    preview.textContent = materialCSS(draft, true);
+    if (isStudioVisible()) {
+      setWall(mini, draft.image);
+      setWall(railMini, draft.image);
+      preview.textContent = materialCSS(draft, true);
+    } else {
+      setWall(mini, "");
+      setWall(railMini, "");
+      preview.textContent = "";
+    }
   }
   const changed = () => render("未保存");
   function select(key) {
@@ -314,5 +327,24 @@ export function createThemeStudio(host, onApply, theme) {
   }).catch(() => { status.textContent = "读取本地主题失败，请重启后重试"; })
     .finally(() => busy(false));
   render("正在读取…");
+  let lastStudioVisible = isStudioVisible();
+  const syncStudioVisibility = () => {
+    const visible = isStudioVisible();
+    if (visible === lastStudioVisible) return;
+    lastStudioVisible = visible;
+    if (visible) {
+      setWall(mini, draft.image);
+      setWall(railMini, draft.image);
+      preview.textContent = materialCSS(draft, true);
+    } else {
+      setWall(mini, "");
+      setWall(railMini, "");
+      preview.textContent = "";
+    }
+  };
+  const studioVisObserver = new MutationObserver(syncStudioVisibility);
+  for (const el of [document.getElementById("settings-overlay"), document.querySelector('.set-pane[data-pane="appearance"]'), host]) {
+    if (el) studioVisObserver.observe(el, { attributes: true, attributeFilter: ["class", "hidden"] });
+  }
   return {activate, palette: () => saved.dark ? "obsidian" : "crystal"};
 }

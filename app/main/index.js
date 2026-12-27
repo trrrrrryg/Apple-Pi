@@ -331,10 +331,25 @@ function createWindow() {
     if (!win || win.isDestroyed()) return;
     win.webContents.send("window:maximized", isMaximized);
   };
+  const sendWindowActivity = () => {
+    if (!win || win.isDestroyed()) return;
+    win.webContents.send("window:activity", {
+      visible: win.isVisible(),
+      focused: win.isFocused(),
+      minimized: win.isMinimized(),
+    });
+  };
   win.on("maximize", () => sendMaximizedState(true));
   win.on("unmaximize", () => sendMaximizedState(false));
+  win.on("show", sendWindowActivity);
+  win.on("hide", sendWindowActivity);
+  win.on("minimize", sendWindowActivity);
+  win.on("restore", sendWindowActivity);
+  win.on("focus", sendWindowActivity);
+  win.on("blur", sendWindowActivity);
   win.webContents.on("did-finish-load", () => {
     sendMaximizedState(win.isMaximized());
+    sendWindowActivity();
     applyDisplayZoom(win);
   });
   win.on("move", () => scheduleDisplayZoom(win));

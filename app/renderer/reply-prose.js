@@ -1,5 +1,6 @@
 import { marked } from "../node_modules/marked/lib/marked.esm.js";
 import { canOpenReplyFile } from './reply-files.js';
+import { isLocalImageRef } from './reply-media.js';
 
 const extension = /\.(?:[cm]?js|tsx?|jsx|vue|html|css|scss|less|jsonl?|mdx?|txt|ya?ml|toml|ini|env|py|java|go|rs|c|h|cpp|hpp|cs|php|rb|swift|kt|sql|xml|sh|bat|ps1|png|jpe?g|gif|webp|svg|pdf|docx?|xlsx?|pptx?)/i;
 const fileName = new RegExp(extension.source + "$", "i");
@@ -28,7 +29,11 @@ function node(parent, tag, className) {
   return element;
 }
 
-export function createProseRenderer({ openUrl, openFile, onError, appendCode, resolveFile = file => file }) {
+export function replyImageKind(target) {
+  return isLocalImageRef(target) ? "local-image" : null;
+}
+
+export function createProseRenderer({ openUrl, openFile, onError, appendCode, resolveFile = file => file, appendImage = null }) {
   // Cache syntax only. Links and controls must be resolved for the current task.
   const parsed = new Map();
   let cachedChars = 0;
@@ -119,6 +124,25 @@ export function createProseRenderer({ openUrl, openFile, onError, appendCode, re
     for (const cells of token.rows) row(body, cells, false);
   }
 
+  function appendLocalImage(parent, token) {
+    if (typeof appendImage !== "function" || replyImageKind(token.href) !== "local-image") {
+      parent.append(token.raw ?? token.text ?? "");
+      return;
+    }
+    const resolved = resolveFile(token.href);
+    if (!resolved || replyImageKind(resolved) !== "local-image") {
+      parent.append(token.raw ?? token.text ?? "");
+      return;
+    }
+    appendImage(parent, {
+      ref: resolved,
+      rawRef: token.href,
+      alt: token.text || "",
+      title: token.title || "",
+      raw: token.raw || "",
+    });
+  }
+
   function list(parent, token) {
     const group = node(parent, token.ordered ? "ol" : "ul");
     if (token.ordered) group.start = token.start;
@@ -143,11 +167,28 @@ export function createProseRenderer({ openUrl, openFile, onError, appendCode, re
           break;
         case "escape": parent.append(token.text); break;
         case "paragraph": {
+          const imageTokens = [];
+          const onlyLocalImages = typeof appendImage === "function" && token.tokens.length > 0 && token.tokens.every((item) => {
+            if (item.type === "image" && replyImageKind(item.href) === "local-image") {
+              imageTokens.push(item);
+              return true;
+            }
+            if (item.type === "br") return true;
+            if (item.type === "text" && !String(item.text ?? "").trim()) return true;
+            return false;
+          });
+          if (onlyLocalImages && imageTokens.length > 0) {
+            const gallery = node(parent, "div", "reply-media-gallery is-inline-gallery");
+            gallery.dataset.count = imageTokens.length === 1 ? "1" : imageTokens.length === 2 ? "2" : "many";
+            for (const imgToken of imageTokens) appendLocalImage(gallery, imgToken);
+            break;
+          }
           const paragraph = node(parent, "p");
           if (token.tokens.length === 1 && token.tokens[0].type === "text") proseText(paragraph, token.tokens[0].text);
           else tokens(paragraph, token.tokens);
           break;
         }
+        case "image": appendLocalImage(parent, token); break;
         case "heading": tokens(node(parent, token.depth <= 2 ? "h2" : "h3"), token.tokens); break;
         case "blockquote": tokens(node(parent, "blockquote"), token.tokens); break;
         case "strong": tokens(node(parent, "strong"), token.tokens); break;

@@ -77,8 +77,14 @@ contextBridge.exposeInMainWorld("piAgent", {
   getDroppedFilePath: (file) => {
     try { return webUtils?.getPathForFile?.(file) || ""; } catch { return ""; }
   },
+  onWindowActivity: (callback) => {
+    if (typeof callback !== "function") return () => {};
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on("window:activity", listener);
+    return () => ipcRenderer.removeListener("window:activity", listener);
+  },
   prompt: (text, filePaths, executionScope, taskId) => ipcRenderer.invoke("agent:prompt", { text, filePaths, executionScope, taskId }),
-  controlTurn: (taskId, action, text) => ipcRenderer.invoke("agent:control", { taskId, action, text }),
+  controlTurn: (taskId, action, text, filePaths) => ipcRenderer.invoke("agent:control", filePaths?.length ? { taskId, action, text, filePaths } : { taskId, action, text }),
   abort: (taskId) => ipcRenderer.invoke("agent:abort", { taskId }),
   getTurnReview: (id) => ipcRenderer.invoke("agent:review", id),
   previewArtifact: (id,fileId) => ipcRenderer.invoke("agent:preview",id,fileId),

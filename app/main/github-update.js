@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events';
 import { createHash, createPublicKey, verify, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { mkdir, open, rm, rename } from 'node:fs/promises';
+import { mkdir, open, readdir, rm, rename, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 export const repository = 'trrrrrryg/Apple-Pi';
@@ -134,6 +134,40 @@ export class GithubUpdater extends EventEmitter {
       this.emit('error',error);
       throw error;
     } finally { this.busy = false; }
+  }
+
+  async pruneStaleInstallers({ now = Date.now(), partMaxAgeMs = 3600_000 } = {}) {
+    let entries;
+    try {
+      entries = await readdir(this.directory);
+    } catch (error) {
+      if (error?.code === 'ENOENT') return [];
+      throw error;
+    }
+    const removed = [];
+    for (const name of entries) {
+      const fullPath = path.join(this.directory, name);
+      if (this.ready?.file && path.resolve(this.ready.file) === path.resolve(fullPath)) continue;
+      if (name.endsWith('.part')) {
+        try {
+          const info = await stat(fullPath);
+          if (now - info.mtimeMs >= partMaxAgeMs) {
+            await rm(fullPath, { force: true });
+            removed.push(name);
+          }
+        } catch {}
+        continue;
+      }
+      const match = /^ApplePi-Full-(\d+\.\d+\.\d+)-win-x64\.exe$/i.exec(name);
+      if (!match) continue;
+      if (!newer(match[1], this.current)) {
+        try {
+          await rm(fullPath, { force: true });
+          removed.push(name);
+        } catch {}
+      }
+    }
+    return removed;
   }
 
   installAfterExit(restart) {

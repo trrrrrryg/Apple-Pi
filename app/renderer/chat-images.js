@@ -80,6 +80,7 @@ const visible = new IntersectionObserver(entries => {
       return raster(src, 320);
     }).then(src => {
       img.src = src;
+      if (img.complete && img.naturalWidth > 0) target.classList.add('is-loaded');
     }).catch(() => { img.alt = '图片不可用'; });
   }
 }, {rootMargin:'160px'});
@@ -95,6 +96,7 @@ export function createChatImages({open, notify, localSource}) {
     img.className = 'message-attachment-thumb';
     img.alt = '图片';
     img.decoding = 'async';
+    img.addEventListener('load', () => button.classList.add('is-loaded'));
     button.append(img);
     const read = async () => {
       if (attachment.id && !attachment.path) return window.piAgent.getChatImage({

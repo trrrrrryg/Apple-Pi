@@ -39,7 +39,8 @@
   let vialDirty = false;
 
   function motionEnabled() {
-    return !reduced.matches && root.dataset.motion !== "off" && !document.hidden && document.hasFocus();
+    return !reduced.matches && root.dataset.motion !== "off" && !document.hidden && document.hasFocus()
+      && root.dataset.windowHidden !== "true" && root.dataset.windowBlurred !== "true";
   }
 
   function readTheme() {
@@ -328,8 +329,20 @@
     if (document.hidden) return;
     readTheme();
     if (root.dataset.background !== "dynamic") {
-      // Do not allocate GPU surfaces until the saved background is known.
-      // The context meter still has its own animation.
+      // Release GPU/WebGL surfaces whenever switching off dynamic background.
+      if (field.renderer) {
+        try { field.renderer.dispose?.(true); } catch {}
+        field.renderer = null;
+        fieldSize = undefined;
+        field.canvas.width = 0;
+        field.canvas.height = 0;
+      }
+      if (glow.renderer) {
+        try { glow.renderer.dispose?.(true); } catch {}
+        glow.renderer = null;
+        glow.canvas.width = 0;
+        glow.canvas.height = 0;
+      }
       if (vialValue !== null) {
         vialDirty = true;
         wake();

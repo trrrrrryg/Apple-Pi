@@ -16,6 +16,22 @@ function safeToolName(serverName, toolName) {
   return `mcp_${serverName}_${toolName}`.toLowerCase().replace(/[^a-z0-9_]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 96);
 }
 
+const MCP_IMAGE_MIME_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
+const MCP_MAX_IMAGE_BASE64_LENGTH = Math.ceil((10 * 1024 * 1024) / 3) * 4;
+
+function extractMcpImages(result) {
+  const parts = Array.isArray(result?.content) ? result.content : [];
+  const images = [];
+  for (const part of parts) {
+    if (part?.type !== "image") continue;
+    const mimeType = typeof part.mimeType === "string" ? part.mimeType.toLowerCase().trim() : "";
+    if (!MCP_IMAGE_MIME_TYPES.has(mimeType)) continue;
+    if (typeof part.data !== "string" || !part.data.length || part.data.length > MCP_MAX_IMAGE_BASE64_LENGTH) continue;
+    images.push({ type: "image", data: part.data, mimeType });
+  }
+  return images;
+}
+
 function resultToText(result) {
   const parts = Array.isArray(result?.content) ? result.content : [];
   const text = parts.map((part) => {
@@ -195,7 +211,8 @@ export class McpRuntime {
               const response = await Promise.race([pending, stopped.promise]);
               const text = resultToText(response);
               if (response?.isError) throw new Error(text);
-              return { content: [{ type: "text", text }], details: { server: serverName, tool: toolName } };
+              const images = extractMcpImages(response);
+              return { content: [{ type: "text", text }, ...images], details: { server: serverName, tool: toolName } };
             } finally {
               if (timeoutId) clearTimeout(timeoutId);
               signal?.removeEventListener("abort", onAbort);

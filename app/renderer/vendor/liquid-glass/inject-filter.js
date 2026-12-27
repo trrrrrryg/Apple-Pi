@@ -63,10 +63,10 @@ export function injectLiquidGlassFilter(options = {}) {
   const filter = document.createElementNS(SVG_NS, "filter");
   filter.setAttribute("id", config.id);
   // Extend the filter region so displaced pixels at the edges aren't clipped.
-  filter.setAttribute("x", `-${FILTER_REGION_MARGIN}`);
-  filter.setAttribute("y", `-${FILTER_REGION_MARGIN}`);
-  filter.setAttribute("width", FILTER_REGION_SIZE);
-  filter.setAttribute("height", FILTER_REGION_SIZE);
+  filter.setAttribute("x", `-${config.regionMargin ?? FILTER_REGION_MARGIN}`);
+  filter.setAttribute("y", `-${config.regionMargin ?? FILTER_REGION_MARGIN}`);
+  filter.setAttribute("width", config.regionSize ?? FILTER_REGION_SIZE);
+  filter.setAttribute("height", config.regionSize ?? FILTER_REGION_SIZE);
   filter.setAttribute("color-interpolation-filters", "sRGB");
 
   const turbulence = document.createElementNS(SVG_NS, "feTurbulence");

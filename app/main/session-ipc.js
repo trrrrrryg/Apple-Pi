@@ -220,13 +220,26 @@ export function registerSessionIpc({ ipcMain, handleAgent, taskIndexService, get
     return { ok: true };
   });
 
-  handleAgent("agent:control", async (service, _, { taskId, action, text }) => {
+  handleAgent("agent:control", async (service, _, { taskId, action, text, filePaths }) => {
     const runtime = service.getRuntime(taskId);
     if (!taskId || runtime?.taskId !== taskId || runtime.status !== "running" || runtime.abortRequested)
       throw new Error("本轮已结束或尚未开始");
     if (action === "steer") {
-      if (!text?.trim() || text.length > 16000 || !runtime.session.isStreaming) throw new Error("仅可向运行中的任务追加 1–16000 字");
-      await runtime.session.steer(text.trim());
+      const cleanText = typeof text === "string" ? text.trim() : "";
+      const paths = Array.isArray(filePaths) ? filePaths.filter((p) => typeof p === "string" && p.trim()) : [];
+      if ((!cleanText && !paths.length) || cleanText.length > 16000 || !runtime.session.isStreaming) {
+        throw new Error(paths.length ? "仅可向运行中的任务追加文字或附件（文字不超过 16000 字）" : "仅可向运行中的任务追加 1–16000 字");
+      }
+      if (paths.length) {
+        const { fileText, images } = await service._prepareAttachments(paths);
+        if (runtime.status !== "running" || runtime.abortRequested || !runtime.session?.isStreaming) {
+          throw new Error("本轮已结束或尚未开始");
+        }
+        const steerText = [cleanText, fileText].filter(Boolean).join("\n\n") || "请查看所附图片。";
+        await runtime.session.steer(steerText, images.length ? images : undefined);
+      } else {
+        await runtime.session.steer(cleanText);
+      }
     } else if (action === "pause" && !runtime.pauseGate) {
       runtime.pauseGate = new Promise(resolve => {
         runtime.resumeTurn = () => {

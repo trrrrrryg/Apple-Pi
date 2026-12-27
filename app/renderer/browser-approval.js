@@ -6,15 +6,28 @@ export function guestPageIdentity() {
   return [performance.timeOrigin, window.navigation?.currentEntry?.id, location.href];
 }
 
-export function createBrowserApprovalGuard(view, currentTab) {
+export function createBrowserApprovalGuard(initialView, currentTab) {
+  let view = initialView;
   let generation = 0;
+  let listenerController = null;
   const approved = new Map();
   const invalidate = () => { generation++; };
-  for (const event of ["did-start-navigation", "did-navigate", "did-navigate-in-page", "destroyed", "render-process-gone"]) {
-    view?.addEventListener(event, (detail) => {
-      if (detail.isMainFrame !== false) invalidate();
-    });
+  const onEvent = (detail) => {
+    if (detail.isMainFrame !== false) invalidate();
+  };
+  function bindView(nextView) {
+    listenerController?.abort();
+    listenerController = null;
+    view = nextView;
+    invalidate();
+    if (!view?.addEventListener) return;
+    listenerController = new AbortController();
+    const signal = listenerController.signal;
+    for (const event of ["did-start-navigation", "did-navigate", "did-navigate-in-page", "destroyed", "render-process-gone"]) {
+      view.addEventListener(event, onEvent, { signal });
+    }
   }
+  bindView(initialView);
 
   function matches(target) {
     try {
@@ -45,6 +58,7 @@ export function createBrowserApprovalGuard(view, currentTab) {
   }
 
   return {
+    attach: bindView,
     capture,
     invalidate,
     authorize(request, target) {

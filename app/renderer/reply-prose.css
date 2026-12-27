@@ -64,3 +64,232 @@
 .reply-prose th { background: color-mix(in srgb, currentColor 5%, transparent); font-weight: 650; }
 .reply-prose tbody tr:last-child td { border-bottom: 0; }
 .reply-prose tbody tr:hover { background: color-mix(in srgb, currentColor 4%, transparent); }
+
+/* ══════════ 对话内生成图片直接展示与自适应排版 ══════════ */
+.reply-media-gallery {
+  display: grid;
+  gap: 12px;
+  margin-block: .85em;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.reply-media-gallery[data-count="1"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+}
+.reply-media-gallery[data-count="2"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+}
+.reply-media-gallery[data-count="many"] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 12px;
+}
+.reply-media-gallery[data-count="2"] .reply-media-card,
+.reply-media-gallery[data-count="many"] .reply-media-card {
+  width: fit-content;
+  min-width: 210px;
+  max-width: 100%;
+}
+.reply-media-gallery.is-deliverable-gallery,
+.reply-media-gallery.is-binary-gallery {
+  margin-top: 14px;
+  margin-bottom: 0;
+}
+.reply-media-card {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: 13px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-panel) 84%, transparent);
+  box-shadow: 0 8px 24px -14px rgba(0, 0, 0, .38);
+  transition: border-color .16s ease, box-shadow .16s ease;
+}
+.reply-media-card:hover,
+.reply-media-card.context-target {
+  border-color: color-mix(in srgb, var(--prism-tint, #4f8ef7) 58%, transparent);
+  box-shadow: 0 12px 30px -14px rgba(0, 0, 0, .48);
+}
+.reply-media-gallery[data-count="1"] .reply-media-card[data-aspect="landscape"] {
+  width: 100%;
+  max-width: 680px;
+}
+.reply-media-gallery[data-count="1"] .reply-media-card[data-aspect="square"] {
+  width: fit-content;
+  max-width: min(100%, 420px);
+}
+.reply-media-gallery[data-count="1"] .reply-media-card[data-aspect="portrait"] {
+  width: fit-content;
+  max-width: min(100%, 340px);
+}
+.reply-media-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1 1 auto;
+  min-height: 120px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--bg-soft) 72%, transparent);
+  cursor: zoom-in;
+}
+.reply-media-stage:focus-visible {
+  outline: 2px solid var(--focus-border, var(--prism-tint, #4f8ef7));
+  outline-offset: -2px;
+}
+.reply-media-card.is-loading .reply-media-stage {
+  min-height: 180px;
+  background: linear-gradient(110deg, color-mix(in srgb, var(--bg-soft) 80%, transparent) 20%, color-mix(in srgb, var(--text) 7%, var(--bg-soft)) 50%, color-mix(in srgb, var(--bg-soft) 80%, transparent) 80%);
+  background-size: 200% 100%;
+  animation: reply-media-shimmer 1.35s linear infinite;
+}
+@keyframes reply-media-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.reply-media-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  object-fit: contain;
+}
+.reply-media-gallery[data-count="1"] .reply-media-card[data-aspect="landscape"] .reply-media-img {
+  width: 100%;
+  height: auto;
+  max-height: 420px;
+}
+.reply-media-gallery[data-count="1"] .reply-media-card[data-aspect="square"] .reply-media-img {
+  width: auto;
+  max-width: 100%;
+  max-height: 420px;
+}
+.reply-media-gallery[data-count="1"] .reply-media-card[data-aspect="portrait"] .reply-media-img {
+  width: auto;
+  max-width: 100%;
+  max-height: 460px;
+}
+.reply-media-gallery[data-count="2"] .reply-media-img {
+  width: auto;
+  height: 290px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.reply-media-gallery[data-count="many"] .reply-media-img {
+  width: auto;
+  height: 240px;
+  max-width: 100%;
+  object-fit: contain;
+}
+.reply-media-actions {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(16, 18, 24, .68);
+  backdrop-filter: blur(8px);
+  opacity: 0;
+  transform: translateY(-2px);
+  transition: opacity .15s ease, transform .15s ease;
+  pointer-events: none;
+}
+.reply-media-card:hover .reply-media-actions,
+.reply-media-card:focus-within .reply-media-actions,
+.reply-media-card.context-target .reply-media-actions {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+.reply-media-btn {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: rgba(255, 255, 255, .9);
+  cursor: pointer;
+  transition: background-color .12s ease, color .12s ease;
+}
+.reply-media-btn[hidden] { display: none; }
+.reply-media-btn:hover {
+  background: rgba(255, 255, 255, .18);
+  color: #fff;
+}
+.reply-media-btn svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+.reply-media-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 82%, transparent);
+  background: color-mix(in srgb, var(--bg-panel) 92%, transparent);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.reply-media-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-weight: 590;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reply-media-meta {
+  flex: 0 0 auto;
+  padding: 1px 5px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 560;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-dim);
+  background: color-mix(in srgb, var(--bg-soft) 90%, transparent);
+  white-space: nowrap;
+}
+.reply-media-missing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--bg-soft) 65%, transparent);
+  font-size: 12.5px;
+  color: var(--text-dim);
+}
+.mr-item-thumb {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid var(--border);
+}
+@media (max-width: 560px) {
+  .reply-media-gallery[data-count="2"],
+  .reply-media-gallery[data-count="many"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

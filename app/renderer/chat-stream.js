@@ -1,11 +1,32 @@
 // A single pending frame belongs to the currently attached conversation.
 // Switching tasks or processing a structural event must drain it synchronously.
-export function createDeltaBuffer(consume, scheduler = window) {
+export function createDeltaBuffer(consume, scheduler = window, options = {}) {
+  const getMode = typeof options?.getMode === "function" ? options.getMode : () => "active";
+  const backgroundIntervalMs = Number.isFinite(options?.backgroundIntervalMs) ? Math.max(16, options.backgroundIntervalMs) : 140;
+  const setTimer = scheduler.setTimeout?.bind(scheduler) ?? setTimeout;
+  const clearTimer = scheduler.clearTimeout?.bind(scheduler) ?? clearTimeout;
   let frame = null;
+  let timer = null;
   let pending = [];
+  function cancelScheduled() {
+    if (frame !== null) {
+      scheduler.cancelAnimationFrame(frame);
+      frame = null;
+    }
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+  }
+  function schedule() {
+    if (frame !== null || timer !== null || !pending.length) return;
+    const mode = getMode();
+    if (mode === "hidden") return;
+    if (mode === "background") timer = setTimer(flush, backgroundIntervalMs);
+    else frame = scheduler.requestAnimationFrame(flush);
+  }
   function flush() {
-    if (frame !== null) scheduler.cancelAnimationFrame(frame);
-    frame = null;
+    cancelScheduled();
     const chunks = pending;
     pending = [];
     for (const { type, text } of chunks) consume(type, text);
@@ -15,9 +36,12 @@ export function createDeltaBuffer(consume, scheduler = window) {
     const last = pending.at(-1);
     if (last?.type === type) last.text += text;
     else pending.push({ type, text });
-    if (frame === null) frame = scheduler.requestAnimationFrame(flush);
+    schedule();
   }
-  return { push, flush };
+  function wake() {
+    schedule();
+  }
+  return { push, flush, wake };
 }
 
 // For pipe tables use the normal GFM renderer, parsing only the new complete

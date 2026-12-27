@@ -161,6 +161,7 @@ export class UpdateService {
           request:(url, options) => require('electron').net.fetch(url, options),
           ...this.githubOptions,
         });
+        this.backend.pruneStaleInstallers?.().catch(() => {});
       } else {
         await fs.access(path.join(process.resourcesPath, 'app-update.yml'));
         this.backend = require('electron-updater').autoUpdater;

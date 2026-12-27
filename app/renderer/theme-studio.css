@@ -36,7 +36,7 @@
 #theme-sample[data-photo=true] { touch-action:none; cursor:grab; }
 #theme-sample [data-sample] { position:relative; cursor:pointer; min-width:0; }
 #theme-sample [data-sample]:is(.ts-selected,:hover):not(:has([data-sample]:hover)) { outline:1px dashed var(--ts-accent); outline-offset:-2px; }
-#theme-wallpaper:not([hidden]), #theme-sample-wallpaper:not([hidden]) { will-change:transform; }
+#theme-sample-wallpaper:not([hidden]) { will-change:transform; }
 .ts-rail {
   display:none; position:absolute; inset:0; pointer-events:none; z-index:-1;
   --r:var(--shell-corner,17px);
@@ -236,5 +236,43 @@
       .error-bar, .retry-bar, .update-banner, #task-queue, #theme-sample, #ts-position, #ts-params,
       [data-sample]:not([data-sample=workspace], [data-sample=titlebar], [data-sample=toolbar], [data-sample=sidenav])
     ) { border-radius: var(--global-radius) !important; }
+    & :is(.message-attachment.has-image, .message-attachment-thumb) {
+      border-radius: min(var(--global-radius), 14px) !important;
+    }
   }
+}
+
+/* Balanced & fast modes: avoid dozens of stacked backdrop-filter / #pi-glass RenderPasses
+   on scrolled chat items already sitting over #workspace > .ts-chat-surface. */
+:root[data-background="custom"]:not([data-performance="visual"]) #workspace #chat :is(
+  .msg-row.assistant .ai-block,
+  .msg-row.user .bubble,
+  .code-block,
+  .tool-card,
+  .deliverables-tray,
+  .deliverable-card,
+  .plan-card,
+  [data-card]
+) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Hidden window or fast mode: disable expensive backdrop/SVG filters completely. */
+:root[data-background="custom"]:is([data-window-hidden="true"], [data-performance="fast"]) #app :is(
+  #workspace > .ts-chat-surface,
+  #workspace > #mini-review-panel,
+  .composer-box::before,
+  .bot-composer-box::before,
+  .ts-rail > div,
+  .change-review-panel,
+  .settings-modal,
+  .menu-settings-modal,
+  .workspace-top-actions
+),
+:root:is([data-window-hidden="true"], [data-performance="fast"]) #workspace > .mini-review-panel,
+:root:is([data-window-hidden="true"], [data-performance="fast"]) .effort-quick-popover {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
 }

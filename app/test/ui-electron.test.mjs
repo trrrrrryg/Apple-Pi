@@ -134,7 +134,7 @@ async function verify() {
   $('#context-compression').click();
   event('agent_start');
   assert(!$('#turn-actions'), '旧任务操作栏仍然存在');
-  assert(['#send-options', '#send-options-menu', '#steer-turn', '#abort-turn', '#pause-turn'].every(selector => !$(selector)) && $('.composer-actions')?.contains($('#stop-turn')), '旧控制仍然存在或停止按钮缺失');
+  assert(['#send-options', '#send-options-menu', '#steer-turn', '#abort-turn', '#pause-turn', '#stop-turn'].every(selector => !$(selector)), '旧控制或重复停止按钮仍然存在');
   const queueInput = $('#input');
   const clipGap = () => $('.composer-box').getBoundingClientRect().top - chat.getBoundingClientRect().bottom;
   const normalGap = clipGap();
@@ -226,9 +226,13 @@ async function verify() {
   callbacks.onState({taskId:'a',busy:true});
   event('agent_start');
   queueText('保留测试');
-  $('#stop-turn').click();
-  await until(() => window.aborts?.length === 2 && !$('#btn-send').classList.contains('is-stopping'), '有草稿停止未调用 abort');
-  assert(window.aborts[1] === 'a' && queueInput.value === '保留测试' && $('#message-queue').innerText.includes('剩余队列'), '停止任务丢失草稿或队列');
+  assert(!$('#btn-send').classList.contains('is-stopping'), '运行中输入文字后未切换为发送按钮');
+  assert(document.querySelectorAll('.composer-actions .send-btn').length === 1, '运行中输入文字后出现多个发送/停止按钮');
+  queueText('');
+  assert($('#btn-send').classList.contains('is-stopping'), '清空文字后未切回停止按钮');
+  $('#btn-send').click();
+  await until(() => window.aborts?.length === 2 && !$('#btn-send').classList.contains('is-stopping'), '切回停止后未调用 abort');
+  assert(window.aborts[1] === 'a' && queueInput.value === '' && $('#message-queue').innerText.includes('剩余队列'), '停止任务丢失队列');
   queueText('');
   $('#message-queue [data-action=delete]').click();
   callbacks.onState({taskId:'a',busy:true});

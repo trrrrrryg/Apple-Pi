@@ -85,7 +85,8 @@ export function createQueueUI({ change, resume, pause, editing, editMessage, sen
     if (!expanded) {
       const summary = document.createElement('span');
       summary.className = 'message-queue-summary';
-      summary.textContent = items[0].text || '附件消息';
+      const first = items[0];
+      summary.textContent = [first.text, ...(first.attachments ?? []).map((file) => file.name)].filter(Boolean).join(' · ') || '附件消息';
       header.append(summary);
     }
     if (items.length > 1) {
@@ -181,7 +182,7 @@ export function createQueueUI({ change, resume, pause, editing, editMessage, sen
     host.replaceChildren(card);
   }
   function addActions(parent, item) {
-    if (sendNow && sendState && item.text?.trim() && !item.attachments?.length && !item.tags?.length) {
+    if (sendNow && sendState && (item.text?.trim() || item.attachments?.length) && !item.tags?.length) {
       const send = button('立即发送', 'send-now', '立即发送到当前任务');
       send.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 2l12 6-12 6 2-6zM4 8h10"/></svg>';
       send.onclick = () => sendNow(item);

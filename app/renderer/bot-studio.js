@@ -1,6 +1,7 @@
 // 苹果Pi v2.1.0 · Grok 风格 Bot 工作台 + 智能体团队协作面板 + 本轮产物区与三角安全区右键菜单
 
 import { createBotReplies } from "./bot-replies.js";
+import { isLocalImageRef, toLocalFileUrl } from "./reply-media.js";
 
 function escapeHtml(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({
@@ -377,13 +378,21 @@ export function initBotStudio(hooks = {}) {
     botChatInput.style.height = `${Math.min(150, Math.max(42, botChatInput.scrollHeight))}px`;
   }
 
+  let botMorphTimer = null;
   function syncBotSendState() {
     if (!botSendBtn || !botChatInput) return;
     const bot = getSelectedBot();
     const running = Boolean(bot && state.streamingBotIds.has(bot.identifier));
     const has = botChatInput.value.trim().length > 0;
     botSendBtn.disabled = !bot || (!has && !running);
-    botSendBtn.classList.toggle("is-stopping", running);
+    if (botSendBtn.classList.contains("is-stopping") !== running) {
+      botSendBtn.classList.toggle("is-stopping", running);
+      botSendBtn.dataset.morph = running ? "to-stop" : "to-send";
+      clearTimeout(botMorphTimer);
+      botMorphTimer = setTimeout(() => {
+        if (botSendBtn.dataset.morph) delete botSendBtn.dataset.morph;
+      }, 480);
+    }
     botSendBtn.title = running ? "停止生成" : "发送";
     botSendBtn.setAttribute("aria-label", botSendBtn.title);
   }
@@ -1031,14 +1040,24 @@ export function initBotStudio(hooks = {}) {
     }
   }
 
+  const replyMedia = hooks.replyMedia || null;
   const workspaceEl = $("#workspace");
   workspaceEl?.addEventListener("contextmenu", (e) => {
-    const target = e.target.closest(".deliverable-card, .inline-link.file-link");
+    const target = e.target.closest(".deliverable-card, .reply-media-card[data-artifact-path], .inline-link.file-link");
     if (!target) return;
     e.preventDefault();
     openArtifactMenuAt(target, e.clientX, e.clientY);
   });
   workspaceEl?.addEventListener("click", async (e) => {
+    const mediaMoreBtn = e.target.closest(".reply-media-more");
+    if (mediaMoreBtn) {
+      e.stopPropagation();
+      const card = mediaMoreBtn.closest(".reply-media-card[data-artifact-path]");
+      if (!card) return;
+      const rect = mediaMoreBtn.getBoundingClientRect();
+      openArtifactMenuAt(card, rect.right + 4, rect.bottom + 4);
+      return;
+    }
     const moreBtn = e.target.closest(".deliverable-more");
     if (moreBtn) {
       e.stopPropagation();
@@ -1107,7 +1126,24 @@ export function initBotStudio(hooks = {}) {
     }
     if (!resolvedItems.length || !aiRow.isConnected) return;
     const host = $(".ai-block", aiRow) || aiRow;
-    if ($(".deliverables-tray", host)) return;
+    const inlinePaths = replyMedia?.collectRenderedPaths(host) ?? new Set();
+    const imageItems = [];
+    const fileItems = [];
+    for (const it of resolvedItems) {
+      const isImg = Boolean(it.isImage || isLocalImageRef(it.path));
+      if (isImg) {
+        if (!inlinePaths.has(it.path.toLowerCase())) imageItems.push(it);
+      } else {
+        fileItems.push(it);
+      }
+    }
+    if (imageItems.length > 0 && replyMedia) {
+      replyMedia.appendResolvedImages(host, imageItems);
+    }
+    if (!fileItems.length || $(".deliverables-tray", host)) {
+      renderMiniReviewContent();
+      return;
+    }
 
     const tray = document.createElement("section");
     tray.className = "deliverables-tray";
@@ -1117,12 +1153,12 @@ export function initBotStudio(hooks = {}) {
         <span class="deliverables-head-left">
           <svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3.5 5.4A1.9 1.9 0 0 1 5.4 3.5h3.1l1.5 1.6h2.6a1.9 1.9 0 0 1 1.9 1.9v5.6a1.9 1.9 0 0 1-1.9 1.9H5.4a1.9 1.9 0 0 1-1.9-1.9V5.4Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M6.8 9.6h4.4M9 7.4v4.4" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"/></svg>
           <span>本轮产物</span>
-          <span class="deliverables-count">${resolvedItems.length}</span>
+          <span class="deliverables-count">${fileItems.length}</span>
         </span>
         <span class="deliverables-hint">左键打开 · 右键选择软件或在资源管理器定位</span>
       </header>
       <div class="deliverables-grid">
-        ${resolvedItems.map((it) => {
+        ${fileItems.map((it) => {
           const kind = artifactKindForExt(it.ext);
           const extLabel = (it.ext || "FILE").toUpperCase();
           return `
@@ -1139,6 +1175,7 @@ export function initBotStudio(hooks = {}) {
         }).join("")}
       </div>`;
     host.appendChild(tray);
+    renderMiniReviewContent();
   }
 
   /* ══════════════ 右上角自适应缩略审查面板 ══════════════ */
@@ -1266,6 +1303,9 @@ export function initBotStudio(hooks = {}) {
     };
 
     if (chatEl) {
+      $$(".reply-media-card[data-artifact-path]", chatEl).forEach((card) => {
+        pushOutput(card.dataset.artifactPath, card.dataset.artifactName, card.dataset.artifactExt, card);
+      });
       $$(".deliverable-card", chatEl).forEach((card) => {
         pushOutput(card.dataset.artifactPath, card.dataset.artifactName, card.dataset.artifactExt, card);
       });
@@ -1317,8 +1357,15 @@ export function initBotStudio(hooks = {}) {
         const toolName = String(card.dataset.toolName || "").toLowerCase();
         if (toolName.includes("web") || toolName.includes("search") || toolName.includes("fetch") || toolName.includes("browser")) {
           const outText = card.querySelector(".tool-output")?.textContent || "";
-          const matches = outText.match(urlRe) || [];
-          for (const raw of matches.slice(0, 6)) {
+          const cachedUrls = toolUrlCache.get(card);
+          let matches;
+          if (cachedUrls && cachedUrls.len === outText.length) {
+            matches = cachedUrls.urls;
+          } else {
+            matches = (outText.match(urlRe) || []).slice(0, 6);
+            toolUrlCache.set(card, { len: outText.length, urls: matches });
+          }
+          for (const raw of matches) {
             pushSource(formatUrlSource(raw.replace(/[.,;:]+$/, "")));
           }
         }
@@ -1348,6 +1395,7 @@ export function initBotStudio(hooks = {}) {
   }
 
   const mrSectionMarkup = new WeakMap();
+  const toolUrlCache = new WeakMap();
   function setMiniReviewMarkup(element, markup) {
     if (mrSectionMarkup.get(element) === markup) return;
     element.innerHTML = markup;
@@ -1370,12 +1418,18 @@ export function initBotStudio(hooks = {}) {
       if (!data.outputs.length) {
         setMiniReviewMarkup(mrOutputsBody, `<button type="button" class="mr-empty-action" data-mr-create-output>创建输出内容</button>`);
       } else {
-        setMiniReviewMarkup(mrOutputsBody, data.outputs.slice(0, 3).map((it, idx) => `
+        setMiniReviewMarkup(mrOutputsBody, data.outputs.slice(0, 3).map((it, idx) => {
+          const thumbSrc = isLocalImageRef(it.path) ? toLocalFileUrl(it.path) : "";
+          const iconHtml = thumbSrc
+            ? `<img class="mr-item-thumb" src="${escapeHtml(thumbSrc)}" alt="" loading="lazy" />`
+            : `<span class="mr-item-ico" aria-hidden="true">${MR_SVG.file}</span>`;
+          return `
           <button type="button" class="mr-item" data-mr-output-idx="${idx}" data-artifact-path="${escapeHtml(it.path)}" data-artifact-name="${escapeHtml(it.name)}" title="${escapeHtml(it.path)}（左键打开 · 右键更多方式）">
-            <span class="mr-item-ico" aria-hidden="true">${MR_SVG.file}</span>
+            ${iconHtml}
             <span class="mr-item-label">${escapeHtml(it.name)}</span>
             ${it.ext ? `<span class="mr-item-tag">${escapeHtml(it.ext)}</span>` : ""}
-          </button>`).join(""));
+          </button>`;
+        }).join(""));
       }
     }
 
@@ -1678,13 +1732,53 @@ export function initBotStudio(hooks = {}) {
   }
   if (chatEl && typeof MutationObserver !== "undefined") {
     let mrSyncTimer = null;
-    const mrChatObs = new MutationObserver(() => {
+    let mrSyncDeferred = false;
+    const MR_RELEVANT_SELECTOR = ".tool-card, .deliverables-tray, .deliverable-card, .reply-media-card, .inline-link, .msg-row, a[href^='http']";
+    const isRelevantMutation = (m) => {
+      if (m.type === "attributes") return true;
+      if (m.type !== "childList") return false;
+      for (const nodeList of [m.addedNodes, m.removedNodes]) {
+        for (const n of nodeList) {
+          if (n.nodeType !== 1) continue;
+          if (n.matches?.(MR_RELEVANT_SELECTOR) || n.querySelector?.(MR_RELEVANT_SELECTOR)) return true;
+        }
+      }
+      return false;
+    };
+    const scheduleMiniReviewSync = () => {
+      if (document.hidden || document.documentElement.dataset.windowHidden === "true") {
+        mrSyncDeferred = true;
+        return;
+      }
       if (mrSyncTimer) return;
-      mrSyncTimer = requestAnimationFrame(() => {
+      mrSyncTimer = setTimeout(() => {
         mrSyncTimer = null;
+        if (document.hidden || document.documentElement.dataset.windowHidden === "true") {
+          mrSyncDeferred = true;
+          return;
+        }
+        mrSyncDeferred = false;
         renderMiniReviewContent();
         applyMiniReviewLayout();
-      });
+      }, 320);
+    };
+    const prevResume = window.__onWindowResumeVisuals;
+    window.__onWindowResumeVisuals = () => {
+      if (typeof prevResume === "function") prevResume();
+      if (mrSyncDeferred) {
+        mrSyncDeferred = false;
+        scheduleMiniReviewSync();
+      }
+    };
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && mrSyncDeferred) {
+        mrSyncDeferred = false;
+        scheduleMiniReviewSync();
+      }
+    });
+    const mrChatObs = new MutationObserver((mutations) => {
+      if (!mutations.some(isRelevantMutation)) return;
+      scheduleMiniReviewSync();
     });
     mrChatObs.observe(chatEl, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-status"] });
   }

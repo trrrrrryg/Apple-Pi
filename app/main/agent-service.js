@@ -82,6 +82,7 @@ import {
   registerBuiltinModelOverrides,
 } from "./builtin-model-overrides.js";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import fsSync from "node:fs";
@@ -253,6 +254,47 @@ export class AgentService {
     this.connectionWarmer = opts?.connectionWarmer || new ConnectionWarmer();
     this.lazyAutomationTools = opts?.lazyAutomationTools === true;
     this._codexQuotaLastRefreshAt = 0;
+    this.idleRuntimeMax = Number.isInteger(opts?.idleRuntimeMax) ? Math.max(0, opts.idleRuntimeMax) : 4;
+    this.idleRuntimeTtlMs = Number.isFinite(opts?.idleRuntimeTtlMs) ? Math.max(0, opts.idleRuntimeTtlMs) : 5 * 60 * 1000;
+    this._idleEvictTimer = setInterval(() => {
+      void this.evictIdleRuntimes();
+    }, 120_000);
+    this._idleEvictTimer.unref?.();
+  }
+
+  /** 回收空闲且超出 LRU 上限或 TTL 的历史任务运行时，释放主进程 V8 内存。 */
+  evictIdleRuntimes({ now = Date.now(), includeTtl = true } = {}) {
+    const protectedIds = new Set();
+    if (this.activeTaskId) protectedIds.add(this.activeTaskId);
+    for (const pending of this.pendingApprovals.values()) {
+      if (pending?.taskId) protectedIds.add(pending.taskId);
+    }
+    const candidates = [];
+    for (const runtime of this.runtimes.values()) {
+      if (!runtime || protectedIds.has(runtime.taskId)) continue;
+      if (runtime.isBusy() || runtime.manualCompaction || runtime.disposal) continue;
+      if (this.sessionCreations.has(runtime.taskId)) continue;
+      candidates.push(runtime);
+    }
+    candidates.sort((a, b) => (a.lastActiveAt || a.createdAt || 0) - (b.lastActiveAt || b.createdAt || 0));
+    const toEvict = [];
+    const remaining = [];
+    for (const runtime of candidates) {
+      const last = runtime.lastActiveAt || runtime.createdAt || 0;
+      if (includeTtl && this.idleRuntimeTtlMs > 0 && now - last >= this.idleRuntimeTtlMs) {
+        toEvict.push(runtime);
+      } else {
+        remaining.push(runtime);
+      }
+    }
+    const overflow = remaining.length - this.idleRuntimeMax;
+    if (overflow > 0) {
+      toEvict.push(...remaining.slice(0, overflow));
+    }
+    for (const runtime of toEvict) {
+      void this._disposeRuntime(runtime).catch(() => {});
+    }
+    return toEvict.map((runtime) => runtime.taskId);
   }
 
   /** 对当前活跃模型所在厂商 origin 发起轻量 TLS/Keep-Alive 预热（静默无副作用） */
@@ -290,6 +332,7 @@ export class AgentService {
     this.activeTaskId = runtime.taskId;
     runtime.touch();
     this.sendToRenderer("agent:state", this._snapshotState(runtime.taskId));
+    void this.evictIdleRuntimes({ includeTtl: false });
   }
 
   _createRuntime(taskId, cwd, sessionFile = null) {
@@ -636,6 +679,8 @@ export class AgentService {
     return {
       ok: true,
       path: resolved.path,
+      fileUrl: pathToFileURL(resolved.path).href,
+      isImage: /\.(?:png|jpe?g|webp|gif|bmp|avif)$/i.test(resolved.path),
       name: path.basename(resolved.path),
       dir: path.basename(path.dirname(resolved.path)),
       ext: path.extname(resolved.path).replace(/^\./, "").toLowerCase(),
@@ -3063,6 +3108,10 @@ export class AgentService {
 
   async dispose() {
     this.disposing = true;
+    if (this._idleEvictTimer) {
+      clearInterval(this._idleEvictTimer);
+      this._idleEvictTimer = null;
+    }
     this.grokLogin?.abort();
     this._releaseCuaOwner();
     const closeDiscovery = this.modelDiscovery.close();

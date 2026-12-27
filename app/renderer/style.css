@@ -158,6 +158,40 @@
   .chat-loading-bar::after { transform: none; }
 }
 
+:root[data-window-hidden="true"] *,
+:root[data-window-hidden="true"] *::before,
+:root[data-window-hidden="true"] *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0ms !important;
+}
+
+:root[data-window-blurred="true"] :is(
+  .ai-status .spin,
+  .send-btn.is-stopping,
+  .tp-time .signal-front,
+  .tp-time .signal-back,
+  .signal-bell,
+  .signal-ring,
+  .signal-stack,
+  .signal-layer,
+  .thinking-pulse,
+  .plan-current-dot,
+  .mr-live-dot,
+  .mr-avatar-chip.is-running,
+  .plan-list-item.in_progress .plan-list-item-check,
+  #turn-progress::before,
+  .chat-loading-bar::after,
+  .reply-media-shimmer,
+  .context-progress.is-compacting,
+  .mcp-health-dot.checking,
+  .oauth-login-status.is-active > span,
+  .bot-sync-btn.is-syncing svg,
+  .effort-quick-popover.open .eqp-slider,
+  .effort-quick-popover.open .eqp-slider-thumb
+) {
+  animation-play-state: paused !important;
+}
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
 html, body, #app {
@@ -772,7 +806,10 @@ select, option { font-weight: 600; }
 
 /* 用户气泡（靠右） */
 .msg-row.user .msg-inner { align-items: flex-end; }
-.message-attachments { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 78%; margin-bottom: 6px; }
+.message-attachments {
+  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-end;
+  gap: 8px; width: 100%; max-width: min(560px, 78%); margin-bottom: 6px;
+}
 .message-attachment {
   display: inline-flex; align-items: center; gap: 6px;
   max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -781,13 +818,23 @@ select, option { font-weight: 600; }
 }
 .message-attachment.has-image {
   padding: 0; border-radius: 12px; cursor: zoom-in;
-  width: min(152px, 100%); height: 108px; justify-content: center;
+  flex: 0 0 auto; width: auto; height: 128px; min-width: 52px; max-width: min(200px, 100%);
+  justify-content: center; overflow: hidden;
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
+.message-attachment.has-image:not(.is-loaded) { width: 96px; }
+.message-attachment.has-image:only-child {
+  height: auto; max-height: 220px; max-width: min(260px, 100%);
+}
+.message-attachment.has-image:only-child:not(.is-loaded) { width: 140px; height: 112px; }
 .message-attachment.has-image:hover { border-color: currentColor; }
 .message-attachment.has-image:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .message-attachment-thumb {
-  width: 100%; height: 100%; display: block; object-fit: contain;
+  width: auto; height: 100%; max-width: 100%; display: block;
+  object-fit: cover; object-position: center 20%;
+}
+.message-attachment.has-image:only-child .message-attachment-thumb {
+  height: auto; max-height: 220px; object-fit: contain;
 }
 .artifact-context-menu.chat-image-menu { min-width: 132px; }
 .chat-image-menu button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
@@ -1474,16 +1521,38 @@ details.thinking, .thinking {
 .attachment-zoom:focus-visible { outline: 2px solid var(--focus-border); outline-offset: -2px; }
 .attachment-viewer {
   margin: auto; padding: 0; border: 0; background: transparent; overflow: visible;
-  max-width: 92vw; max-height: 90vh;
+  max-width: 92vw; max-height: 92vh;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
 }
-.attachment-viewer::backdrop { background: rgb(0 0 0 / 76%); }
+.attachment-viewer:not([open]) { display: none; }
+.attachment-viewer::backdrop { background: rgb(0 0 0 / 78%); backdrop-filter: blur(4px); }
+.attachment-viewer-stage { display: flex; align-items: center; justify-content: center; }
 .attachment-viewer img {
-  display: block; max-width: 92vw; max-height: 90vh; border-radius: 10px; cursor: zoom-out;
+  display: block; max-width: 92vw; max-height: 82vh; border-radius: 10px; cursor: zoom-out;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .55);
 }
-.attachment-viewer button {
-  position: absolute; top: 8px; right: 8px; width: 30px; height: 30px;
-  border-radius: 50%; color: white; background: rgb(0 0 0 / 70%); font-size: 20px;
+.attachment-viewer-close {
+  position: absolute; top: 8px; right: 8px; width: 32px; height: 32px;
+  border: 1px solid rgba(255, 255, 255, .18); border-radius: 50%;
+  color: white; background: rgb(0 0 0 / 72%); font-size: 20px; cursor: pointer;
 }
+.attachment-viewer-close:hover { background: rgb(0 0 0 / 88%); }
+.attachment-viewer-bar {
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  max-width: 92vw; padding: 7px 12px; border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(18, 20, 27, .88); color: rgba(255, 255, 255, .92);
+  backdrop-filter: blur(10px);
+}
+.attachment-viewer-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.attachment-viewer-title { font-size: 12.5px; font-weight: 600; max-width: 38vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-viewer-dims { font-size: 11px; color: rgba(255, 255, 255, .64); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.attachment-viewer-actions { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.attachment-viewer-actions button {
+  padding: 5px 10px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .08); color: #fff; font-size: 12px; cursor: pointer;
+}
+.attachment-viewer-actions button:hover { background: rgba(255, 255, 255, .18); }
 .attachment-file-icon {
   width: 36px; height: 30px; flex: 0 0 30px; display: inline-flex; align-items: center; justify-content: center;
   border-radius: 4px; background: var(--attachment-file-bg); color: var(--attachment-file-fg); font-size: 10px; font-weight: 700;
@@ -1498,22 +1567,316 @@ details.thinking, .thinking {
 }
 .attachment-remove:hover { background: var(--attachment-preview-bg); color: var(--text); }
 
+@keyframes send-stop-pulse {
+  0%, 100% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 0 color-mix(in srgb, currentColor 32%, transparent); }
+  50% { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 0 0 5px color-mix(in srgb, currentColor 0%, transparent); }
+}
+@keyframes send-btn-morph-to-stop-light {
+  0% {
+    border-radius: 17px;
+    transform: scale(1) rotate(0deg);
+    background-color: #1c2433;
+    border-color: rgba(15, 23, 42, 0.22);
+    color: #ffffff;
+  }
+  28% {
+    border-radius: 14px;
+    transform: scale(0.82) rotate(-10deg);
+    background-color: #7f2d36;
+    border-color: rgba(220, 38, 38, 0.45);
+    color: #fca5a5;
+  }
+  62% {
+    border-radius: 9px;
+    transform: scale(1.09) rotate(4deg);
+    background-color: color-mix(in srgb, #dc2626 20%, var(--bg-panel));
+    border-color: color-mix(in srgb, #dc2626 62%, var(--border));
+    color: #dc2626;
+  }
+  100% {
+    border-radius: 10px;
+    transform: scale(1) rotate(0deg);
+    background-color: color-mix(in srgb, var(--danger, #dc2626) 13%, var(--bg-panel));
+    border-color: color-mix(in srgb, var(--danger, #dc2626) 44%, var(--border));
+    color: var(--danger, #dc2626);
+  }
+}
+@keyframes send-btn-morph-to-send-light {
+  0% {
+    border-radius: 10px;
+    transform: scale(1) rotate(0deg);
+    background-color: color-mix(in srgb, var(--danger, #dc2626) 13%, var(--bg-panel));
+    border-color: color-mix(in srgb, var(--danger, #dc2626) 44%, var(--border));
+    color: var(--danger, #dc2626);
+  }
+  28% {
+    border-radius: 12px;
+    transform: scale(0.84) rotate(10deg);
+    background-color: #6b2934;
+    border-color: rgba(220, 38, 38, 0.35);
+    color: rgba(255, 255, 255, 0.45);
+  }
+  62% {
+    border-radius: 18px;
+    transform: scale(1.08) rotate(-3deg);
+    background-color: #1f293b;
+    border-color: rgba(15, 23, 42, 0.28);
+    color: #ffffff;
+  }
+  100% {
+    border-radius: 17px;
+    transform: scale(1) rotate(0deg);
+    background-color: #1c2433;
+    border-color: rgba(15, 23, 42, 0.22);
+    color: #ffffff;
+  }
+}
+@keyframes send-btn-morph-to-stop-dark {
+  0% {
+    border-radius: 17px;
+    transform: scale(1) rotate(0deg);
+    background-color: #edf0f5;
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #12161d;
+  }
+  28% {
+    border-radius: 14px;
+    transform: scale(0.82) rotate(-10deg);
+    background-color: #5c3238;
+    border-color: rgba(248, 113, 113, 0.58);
+    color: #fca5a5;
+  }
+  62% {
+    border-radius: 9px;
+    transform: scale(1.09) rotate(4deg);
+    background-color: #462328;
+    border-color: rgba(248, 113, 113, 0.72);
+    color: #f87171;
+  }
+  100% {
+    border-radius: 10px;
+    transform: scale(1) rotate(0deg);
+    background-color: color-mix(in srgb, #f87171 17%, var(--bg-panel));
+    border-color: color-mix(in srgb, #f87171 48%, var(--border));
+    color: #f87171;
+  }
+}
+@keyframes send-btn-morph-to-send-dark {
+  0% {
+    border-radius: 10px;
+    transform: scale(1) rotate(0deg);
+    background-color: color-mix(in srgb, #f87171 17%, var(--bg-panel));
+    border-color: color-mix(in srgb, #f87171 48%, var(--border));
+    color: #f87171;
+  }
+  28% {
+    border-radius: 12px;
+    transform: scale(0.84) rotate(10deg);
+    background-color: #7c565c;
+    border-color: rgba(248, 113, 113, 0.42);
+    color: #2b1a1d;
+  }
+  62% {
+    border-radius: 18px;
+    transform: scale(1.08) rotate(-3deg);
+    background-color: #f6f8fb;
+    border-color: rgba(255, 255, 255, 0.65);
+    color: #12161d;
+  }
+  100% {
+    border-radius: 17px;
+    transform: scale(1) rotate(0deg);
+    background-color: #edf0f5;
+    border-color: rgba(255, 255, 255, 0.45);
+    color: #12161d;
+  }
+}
+@keyframes send-stop-enter {
+  0% { opacity: 0; transform: scale(0.24) rotate(-90deg); border-radius: 50%; }
+  22% { opacity: 0.2; transform: scale(0.45) rotate(-52deg); border-radius: 44%; }
+  64% { opacity: 1; transform: scale(1.22) rotate(8deg); border-radius: 3.5px; }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); border-radius: 3px; }
+}
+@keyframes send-arrow-enter {
+  0% { opacity: 0; transform: translateY(7px) scale(0.4); }
+  24% { opacity: 0; transform: translateY(6px) scale(0.45); }
+  66% { opacity: 1; transform: translateY(-2.5px) scale(1.12); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes send-morph-ring-stop {
+  0% { opacity: 0; transform: scale(0.86); border-radius: 17px; }
+  22% { opacity: 0.88; transform: scale(1.02); border-radius: 14px; }
+  100% { opacity: 0; transform: scale(1.5); border-radius: 10px; }
+}
+@keyframes send-morph-ring-send {
+  0% { opacity: 0; transform: scale(0.86); border-radius: 10px; }
+  22% { opacity: 0.82; transform: scale(1.02); border-radius: 14px; }
+  100% { opacity: 0; transform: scale(1.5); border-radius: 17px; }
+}
+
 .send-btn {
-  width: 38px; height: 38px; border-radius: 50%;
-  background: var(--accent-btn); color: var(--on-accent);
+  position: relative;
+  overflow: visible;
+  width: 38px; height: 38px; border-radius: 17px;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  background-color: #1c2433;
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 3px 10px -3px rgba(15, 23, 42, 0.42);
   display: flex; align-items: center; justify-content: center;
-  font-size: 16px; transition: background-color .12s ease, transform .12s var(--ease-out);
+  font-size: 16px;
+  transition:
+    border-radius 340ms cubic-bezier(0.34, 1.45, 0.64, 1),
+    background-color 280ms ease,
+    color 260ms ease,
+    border-color 280ms ease,
+    box-shadow 280ms ease,
+    transform 140ms var(--ease-out);
+}
+.send-btn::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0) 65%);
+  opacity: 1;
+  transition: opacity 260ms ease;
+}
+.send-btn::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  border: 2px solid transparent;
+  pointer-events: none;
+  opacity: 0;
+}
+:root[data-theme="dark"] .send-btn {
+  background-color: #edf0f5;
+  color: #12161d;
+  border-color: rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px -3px rgba(0, 0, 0, 0.55);
+}
+:root[data-theme="dark"] .send-btn::before {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0) 68%);
+}
+.send-btn[data-morph="to-stop"] {
+  animation: send-btn-morph-to-stop-light 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.send-btn[data-morph="to-send"] {
+  animation: send-btn-morph-to-send-light 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+:root[data-theme="dark"] .send-btn[data-morph="to-stop"] {
+  animation: send-btn-morph-to-stop-dark 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+:root[data-theme="dark"] .send-btn[data-morph="to-send"] {
+  animation: send-btn-morph-to-send-dark 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.send-btn[data-morph="to-stop"]::after {
+  border-color: rgba(220, 38, 38, 0.85);
+  animation: send-morph-ring-stop 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+:root[data-theme="dark"] .send-btn[data-morph="to-stop"]::after {
+  border-color: rgba(248, 113, 113, 0.92);
+}
+.send-btn[data-morph="to-send"]::after {
+  border-color: rgba(28, 36, 51, 0.72);
+  animation: send-morph-ring-send 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+:root[data-theme="dark"] .send-btn[data-morph="to-send"]::after {
+  border-color: rgba(237, 240, 245, 0.88);
 }
 @media (hover: hover) and (pointer: fine) {
-  .send-btn:hover:not(:disabled) { background: var(--accent-btn-hover); }
+  .send-btn:hover:not(:disabled):not(.is-stopping) {
+    transform: translateY(-1px);
+    background-color: #253044;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 14px -4px rgba(15, 23, 42, 0.48);
+  }
+  :root[data-theme="dark"] .send-btn:hover:not(:disabled):not(.is-stopping) {
+    background-color: #ffffff;
+    box-shadow: inset 0 1px 0 #ffffff, 0 6px 16px -4px rgba(0, 0, 0, 0.65);
+  }
+  .send-btn:hover:not(:disabled):not(.is-stopping) .send-arrow {
+    transform: translateY(-1px);
+  }
 }
-.send-btn:disabled { opacity: .35; cursor: not-allowed; }
-.send-stop { display: none; width: 12px; height: 12px; border-radius: 3px; background: currentColor; flex-shrink: 0; }
-.send-btn.is-stopping { background: var(--accent-btn); color: var(--on-accent); }
+.send-btn:active:not(:disabled) { transform: scale(0.93); }
+.send-btn:focus-visible { outline: 2px solid var(--focus-border, var(--prism-tint, #4f8ef7)); outline-offset: 2px; }
+.send-btn:disabled:not(.is-stopping) {
+  opacity: 1; cursor: not-allowed;
+  background-color: color-mix(in srgb, var(--text) 8%, transparent);
+  color: color-mix(in srgb, var(--text) 34%, transparent);
+  border-color: color-mix(in srgb, var(--text) 12%, transparent);
+  box-shadow: none; transform: none;
+}
+.send-btn:disabled:not(.is-stopping)::before { opacity: 0; }
+.send-arrow {
+  position: relative;
+  z-index: 1;
+  transition: transform 150ms var(--ease-out);
+}
+.send-btn[data-morph="to-send"] .send-arrow {
+  animation: send-arrow-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.send-stop {
+  position: relative;
+  z-index: 1;
+  display: none; width: 11px; height: 11px; border-radius: 3px;
+  background: currentColor; flex-shrink: 0;
+  transition: transform 140ms var(--ease-out);
+}
+.send-btn[data-morph="to-stop"] .send-stop {
+  animation: send-stop-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.send-btn.is-stopping,
+:root[data-theme="dark"] .send-btn.is-stopping {
+  border-radius: 10px;
+}
+.send-btn.is-stopping::before { opacity: 0.14; }
+.send-btn.is-stopping {
+  background-color: color-mix(in srgb, var(--danger, #dc2626) 13%, var(--bg-panel));
+  color: var(--danger, #dc2626);
+  border-color: color-mix(in srgb, var(--danger, #dc2626) 44%, var(--border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+:root[data-theme="dark"] .send-btn.is-stopping {
+  background-color: color-mix(in srgb, #f87171 17%, var(--bg-panel));
+  color: #f87171;
+  border-color: color-mix(in srgb, #f87171 48%, var(--border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.send-btn.is-stopping:not(:disabled):not([data-morph="to-stop"]) {
+  animation: send-stop-pulse 2s ease-in-out infinite;
+}
+@media (hover: hover) and (pointer: fine) {
+  .send-btn.is-stopping:hover:not(:disabled) {
+    background-color: color-mix(in srgb, currentColor 24%, var(--bg-panel));
+    border-color: color-mix(in srgb, currentColor 70%, transparent);
+    transform: translateY(-0.5px);
+  }
+  .send-btn.is-stopping:hover:not(:disabled) .send-stop {
+    transform: scale(1.06);
+  }
+}
+.send-btn.is-stopping:disabled { opacity: .55; animation: none; cursor: not-allowed; }
 .send-btn.is-stopping .send-arrow,
 #btn-send.is-stopping .send-arrow { display: none; }
 .send-btn.is-stopping .send-stop,
 #btn-send.is-stopping .send-stop { display: block; }
+@media (prefers-reduced-motion: reduce) {
+  .send-btn, .send-btn::before, .send-btn::after, .send-arrow, .send-stop {
+    transition: none;
+    animation: none !important;
+  }
+}
+:root[data-motion="off"] .send-btn,
+:root[data-motion="off"] .send-btn::before,
+:root[data-motion="off"] .send-btn::after,
+:root[data-motion="off"] .send-arrow,
+:root[data-motion="off"] .send-stop {
+  transition: none;
+  animation: none !important;
+}
 
 .change-review-btn { line-height: 1; }
 .review-layout-icon { position: relative; width: 16px; height: 14px; display: block; border: 1.4px solid currentColor; border-radius: 4px; }
@@ -2290,7 +2653,7 @@ body.workbench-resizing #app { transition: none; }
 
 /* High-frequency controls acknowledge a press without adding hover movement. */
 .new-task-btn, .sidenav-toggle, .menu-item, .team-chip,
-.attachment-btn, .send-btn, .project-binding-btn, .execution-mode-btn,
+.attachment-btn, .project-binding-btn, .execution-mode-btn,
 .plan-policy-btn, .model-badge,
 .tool-approval-actions button, .integration-import-actions button {
   transition:
@@ -2303,7 +2666,7 @@ body.workbench-resizing #app { transition: none; }
 }
 .new-task-btn:not(:disabled):active, .sidenav-toggle:not(:disabled):active,
 .menu-item:not(:disabled):active, .team-chip:not(:disabled):active,
-.attachment-btn:not(:disabled):active, .send-btn:not(:disabled):active,
+.attachment-btn:not(:disabled):active,
 .project-binding-btn:not(:disabled):active, .execution-mode-btn:not(:disabled):active,
 .plan-policy-btn:not(:disabled):active,
 .model-badge:not(:disabled):active, .tool-approval-actions button:not(:disabled):active,
